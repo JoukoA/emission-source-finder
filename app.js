@@ -15,31 +15,92 @@ function updateLabels(){
 document.querySelectorAll('input').forEach(i=>i.addEventListener('input',updateLabels));
 updateLabels();
 
-document.getElementById('run').addEventListener('click',async()=>{
- const body={
-  wind_direction_deg:+document.getElementById('wind-dir').value,
-  wind_speed_ms:+document.getElementById('wind-speed').value,
-  monitoring_hours:+document.getElementById('hours').value,
-  source_x:source.getLatLng().lat,
-  source_y:source.getLatLng().lng,
-  source_rate_kg_h:+document.getElementById('rate').value,
-  sensors:sensors.map(s=>{const p=s.getLatLng();return{x:p.lat,y:p.lng}})
+function analyzeScenario(scenario){
+ const {windDirection,windSpeed,monitoringHours,sourceRate,source,sensors}=scenario;
+ let coverage=0;
+
+ for(const sensor of sensors){
+  const dx=sensor.x-source.x;
+  const dy=sensor.y-source.y;
+  const distance=Math.hypot(dx,dy);
+  const bearing=(Math.atan2(dy,dx)*180/Math.PI+360)%360;
+  let difference=Math.abs(((bearing-windDirection+180)%360)-180);
+  if(distance<350&&difference<75) coverage++;
+ }
+
+ let detectable=false;
+ let confidence='Low';
+ let note='No sensor is sufficiently downwind of the hypothetical source under these wind conditions.';
+
+ if(coverage===0){
+  detectable=false;
+ }else if(windSpeed<1){
+  detectable=coverage>=2;
+  confidence='Low';
+  note='Wind speed is low, which reduces dispersion-model reliability.';
+ }else if(coverage===1){
+  detectable=sourceRate>=20;
+  confidence='Medium';
+  note='Limited downwind coverage; location uncertainty remains high.';
+ }else{
+  detectable=true;
+  confidence=(coverage>=3&&monitoringHours>=24)?'High':'Medium';
+  note='Multiple sensors provide useful downwind coverage.';
+ }
+
+ const rad=windDirection*Math.PI/180;
+ const likelyX=source.x+180*Math.cos(rad);
+ const likelyY=source.y+180*Math.sin(rad);
+ const radius=35+12*windSpeed;
+ const estimated=detectable?sourceRate:0;
+ const lower=estimated*(confidence==='High'?0.55:0.35);
+ const upper=estimated*(confidence==='High'?1.45:2.1);
+
+ return{
+  detectable,confidence,note,coverage,
+  estimatedRate:estimated,
+  uncertainty:[lower,upper],
+  likelySourceArea:{center:[likelyX,likelyY],radius}
  };
+}
+
+function renderResults(result){
  const results=document.getElementById('results');
- results.innerHTML='<h2>Results</h2><p>Running demonstration analysis…</p>';
- try{
-  const r=await fetch('http://localhost:8000/api/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  if(!r.ok) throw new Error('Analysis request failed');
-  const d=await r.json();
-  if(window.areaLayer) map.removeLayer(window.areaLayer);
-  window.areaLayer=L.circle([d.likely_source_area.center[0],d.likely_source_area.center[1]],{radius:d.likely_source_area.radius_m,color:d.detectable?'#c2410c':'#64748b',fillColor:d.detectable?'#fdba74':'#cbd5e1',fillOpacity:.35}).addTo(map);
-  results.innerHTML=`<h2>Results</h2>
-   <div class="metric"><strong>Detection assessment</strong><span>${d.detectable?'Likely detectable':'Not reliably detectable'}</span></div>
-   <div class="metric"><strong>Confidence</strong><span>${d.confidence}</span></div>
-   <div class="metric"><strong>Estimated emission rate</strong><span>${d.estimated_rate_kg_h} kg/h</span></div>
-   <div class="metric"><strong>Uncertainty range</strong><span>${d.uncertainty_kg_h[0]}–${d.uncertainty_kg_h[1]} kg/h</span></div>
-   <div class="metric"><strong>Downwind sensor coverage</strong><span>${d.sensor_coverage_count} sensor(s)</span></div>
-   <p>${d.interpretation}</p>
-   <p class="small">Synthetic demonstration output. Production analysis requires site-specific measurements and expert review.</p>`;
- }catch(e){results.innerHTML='<h2>Results</h2><p>Could not complete the analysis. Ensure the local API is running on port 8000.</p>';}
+ if(window.areaLayer) map.removeLayer(window.areaLayer);
+
+ window.areaLayer=L.circle(
+  [result.likelySourceArea.center[0],result.likelySourceArea.center[1]],
+  {
+   radius:result.likelySourceArea.radius,
+   color:result.detectable?'#c2410c':'#64748b',
+   fillColor:result.detectable?'#fdba74':'#cbd5e1',
+   fillOpacity:.35
+  }
+ ).addTo(map);
+
+ results.innerHTML=`
+  <h2>Results</h2>
+  <div class="metric"><strong>Detection assessment</strong><span>${result.detectable?'Likely detectable':'Not reliably detectable'}</span></div>
+  <div class="metric"><strong>Confidence</strong><span>${result.confidence}</span></div>
+  <div class="metric"><strong>Estimated emission rate</strong><span>${result.estimatedRate.toFixed(1)} kg/h</span></div>
+  <div class="metric"><strong>Uncertainty range</strong><span>${result.uncertainty[0].toFixed(1)}\u2013${result.uncertainty[1].toFixed(1)} kg/h</span></div>
+  <div class="metric"><strong>Downwind sensor coverage</strong><span>${result.coverage} sensor(s)</span></div>
+  <p>${result.note}</p>
+  <p class="small">Synthetic demonstration output. Production analysis requires site-specific measurements and expert review.</p>`;
+}
+
+document.getElementById('run').addEventListener('click',()=>{
+ const scenario={
+  windDirection:+document.getElementById('wind-dir').value,
+  windSpeed:+document.getElementById('wind-speed').value,
+  monitoringHours:+document.getElementById('hours').value,
+  sourceRate:+document.getElementById('rate').value,
+  source:{x:source.getLatLng().lat,y:source.getLatLng().lng},
+  sensors:sensors.map(s=>{
+   const p=s.getLatLng();
+   return{x:p.lat,y:p.lng};
+  })
+ };
+
+ renderResults(analyzeScenario(scenario));
 });
