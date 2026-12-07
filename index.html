@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Methane Source Explorer | Aroheina</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main>
+<header>
+<h1>Methane Source Explorer</h1>
+<p>Explore how continuous methane and wind measurements can help identify likely emission sources. This public demo uses synthetic data for illustration.</p>
+</header>
+
+<section class="layout">
+<div class="controls">
+<h2>Scenario settings</h2>
+<label>Wind direction: <span id="wind-dir-value">270°</span></label>
+<input id="wind-dir" type="range" min="0" max="359" value="270">
+<label>Wind speed: <span id="wind-speed-value">3.0 m/s</span></label>
+<input id="wind-speed" type="range" min="0.3" max="10" step="0.1" value="3">
+<label>Monitoring period: <span id="hours-value">24 hours</span></label>
+<input id="hours" type="range" min="1" max="168" value="24">
+<label>Hypothetical source rate: <span id="rate-value">35 kg/h</span></label>
+<input id="rate" type="range" min="0" max="200" step="1" value="35">
+<button id="run">Run demonstration analysis</button>
+<p class="small">Drag the source marker and sensor markers on the map to change the scenario.</p>
+</div>
+
+<div id="map"></div>
+
+<aside id="results" class="results">
+<h2>Results</h2>
+<p>Adjust the scenario and run the analysis.</p>
+</aside>
+</section>
+
+<footer>
+<p><strong>Important:</strong> This demonstration uses synthetic data and simplified assumptions. It does not provide certified emissions reporting or replace site-specific monitoring and expert review.</p>
+</footer>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
