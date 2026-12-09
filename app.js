@@ -416,5 +416,103 @@ $("load-wind-data").addEventListener("click", async () => {
   }
 });
 
+
+// ---------- Place search (OpenStreetMap Nominatim; runs only when the user searches) ----------
+const searchInput = $("place-search"), searchResults = $("search-results");
+function showSearchMessage(text) {
+  searchResults.innerHTML = "";
+  const li = document.createElement("li"); li.className = "muted"; li.textContent = text;
+  searchResults.appendChild(li);
+}
+async function searchPlace() {
+  const q = searchInput.value.trim();
+  if (!q) return;
+  const coords = q.match(/^(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)$/);
+  if (coords) {
+    $("latitude").value = coords[1]; $("longitude").value = coords[2];
+    setSiteLocation(coords[1], coords[2]);
+    searchResults.innerHTML = "";
+    return;
+  }
+  showSearchMessage("Searching…");
+  try {
+    const res = await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=" + encodeURIComponent(q));
+    if (!res.ok) throw new Error("search failed");
+    const items = await res.json();
+    if (!items.length) { showSearchMessage("No places found. Try a more specific name, or enter coordinates."); return; }
+    searchResults.innerHTML = "";
+    items.forEach(it => {
+      const li = document.createElement("li"), b = document.createElement("button");
+      b.type = "button"; b.textContent = it.display_name;
+      b.addEventListener("click", () => {
+        $("latitude").value = (+it.lat).toFixed(6); $("longitude").value = (+it.lon).toFixed(6);
+        setSiteLocation(it.lat, it.lon, 17);
+        searchResults.innerHTML = ""; searchInput.value = it.display_name.split(",")[0];
+      });
+      li.appendChild(b); searchResults.appendChild(li);
+    });
+  } catch (e) {
+    showSearchMessage("Search failed. Check your connection or enter coordinates under Site location.");
+  }
+}
+if (searchInput) {
+  $("search-btn").addEventListener("click", searchPlace);
+  searchInput.addEventListener("keydown", e => { if (e.key === "Enter") searchPlace(); });
+  document.addEventListener("click", e => { if (!e.target.closest(".search")) searchResults.innerHTML = ""; });
+}
+
+// ---------- Sensor placement optimiser ----------
+// Greedy search: each sensor goes where it adds the most "margin" across the wind conditions,
+// scoring each condition as min(1, concentration / (3 x threshold)). Source = the dragged pin.
+const fromXY = p => ({ lat: origin.lat + p.y / 111132, lng: origin.lng + p.x / (111320 * Math.cos(origin.lat * D2R)) });
+
+function optimiseSensors() {
+  const status = $("optimise-status");
+  const rate = +$("rate").value, thr = +$("threshold").value, cls = $("stability").value;
+  const { conds } = buildConditions();
+  if (!conds.length || rate <= 0) {
+    status.textContent = "Set a source rate above 0 and a wind speed of at least 1 m/s first.";
+    status.className = "location-status error";
+    return;
+  }
+  const src = toXY(source.getLatLng());
+  const before = detectableFraction(src, sensors.map(m => toXY(m.getLatLng())), conds, cls, rate, thr);
+  const bnd = map.getBounds(), sw = toXY(bnd.getSouthWest()), ne = toXY(bnd.getNorthEast());
+  const STEP = 20, RADIUS = 500, MIN_SOURCE = 25, MIN_SPACING = 30, target = 3 * thr;
+  const cands = [];
+  for (let x = sw.x; x <= ne.x; x += STEP) {
+    for (let y = sw.y; y <= ne.y; y += STEP) {
+      const d = Math.hypot(x - src.x, y - src.y);
+      if (d < MIN_SOURCE || d > RADIUS) continue;
+      cands.push({ x, y, d, v: conds.map(c => unitMax(src, [{ x, y }], c, cls) * rate) });
+    }
+  }
+  const best = conds.map(() => 0), chosen = [];
+  for (let n = 0; n < sensors.length; n++) {
+    let top = null, topJ = -Infinity;
+    for (const c of cands) {
+      if (chosen.some(p => Math.hypot(p.x - c.x, p.y - c.y) < MIN_SPACING)) continue;
+      let J = 0;
+      for (let i = 0; i < conds.length; i++) J += conds[i].w * Math.min(1, Math.max(best[i], c.v[i]) / target);
+      J -= 1e-4 * c.d / RADIUS; // tie-break: prefer sensors closer to the source
+      if (J > topJ) { topJ = J; top = c; }
+    }
+    if (!top) break;
+    chosen.push(top);
+    top.v.forEach((v, i) => { best[i] = Math.max(best[i], v); });
+  }
+  if (!chosen.length) {
+    status.textContent = "No valid positions found inside the visible map. Zoom out and try again.";
+    status.className = "location-status error";
+    return;
+  }
+  chosen.forEach((p, i) => { const ll = fromXY(p); sensors[i].setLatLng([ll.lat, ll.lng]); });
+  const after = detectableFraction(src, sensors.map(m => toXY(m.getLatLng())), conds, cls, rate, thr);
+  status.textContent = `Placed ${chosen.length} sensors. Time the source is detectable: ${(before * 100).toFixed(0)}% → ${(after * 100).toFixed(0)}%. Optimised for the source pin only, within 500 m and the visible map.`;
+  status.className = "location-status success";
+  update();
+}
+if ($("optimise")) $("optimise").addEventListener("click", optimiseSensors);
+
 $("year").textContent = new Date().getFullYear();
 update();
