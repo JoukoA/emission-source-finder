@@ -29,7 +29,7 @@
 <main id="main">
   <section class="container title-block">
     <h1>Methane Source Explorer</h1>
-    <p class="lede">Place a hypothetical methane source and fixed sensors on a site, set the wind, and see how often the source would be detectable. The orange map layer shows the share of time a source at each point would show up on at least one sensor.</p>
+    <p class="lede">Place a hypothetical methane source and fixed sensors on a site, set the wind, and see how often the source would be detectable. The map shows modelled methane enhancement around the source, spreading downwind. You can switch it to the area the sensors can detect.</p>
   </section>
 
   <section id="explorer" class="container workspace">
@@ -39,7 +39,7 @@
         <div class="map-legend">
           <span><i class="dot source"></i>Hypothetical source</span>
           <span><i class="dot sensor"></i>Sensor</span>
-          <span><i class="dot area"></i><span id="legend-heat">Share of time a source here would be detected</span></span>
+          <span><i class="dot area"></i><span id="legend-heat">Modelled mean methane enhancement, 0.05–20 ppm (log scale)</span></span>
         </div>
       </div>
       <div id="results" class="results" aria-live="polite"><h3>Results</h3><p>Loading…</p></div>
@@ -75,8 +75,8 @@
         <summary>Source and detection</summary>
         <div class="control"><label for="heat-mode">Map layer</label>
           <select id="heat-mode">
-            <option value="footprint" selected>Source area the sensors can detect</option>
-            <option value="plume">Plume from the dragged source</option>
+            <option value="conc" selected>Methane concentration from the source</option>
+            <option value="footprint">Source area the sensors can detect</option>
           </select></div>
         <div class="control"><label for="rate">Source rate <b id="rate-value">35 kg/h</b></label>
           <input id="rate" type="range" min="0" max="200" step="1" value="35"></div>
