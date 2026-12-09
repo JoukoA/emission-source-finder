@@ -1,460 +1,133 @@
-// Methane Source Explorer — geographic map version
-// Uses OpenStreetMap and Esri World Imagery. Analysis is a simplified browser-side
-// synthetic demonstration; it does not run pyELQ.
+:root{
+ --ink:#132420; --muted:#516259; --line:#dce6e1; --pale:#f4f8f6;
+ --green:#0d6b4f; --green-dark:#094d39; --accent:#c2410c; --blue:#2563eb;
+ --radius:16px; --shadow:0 12px 32px rgba(19,36,32,.08);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#fff;color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.15;margin:0 0 14px}
+h1{font-size:clamp(36px,5.4vw,58px);letter-spacing:-.03em}
+h2{font-size:clamp(26px,3vw,36px);letter-spacing:-.02em}
+h3{font-size:20px}
+p{margin:0 0 16px}
+a{color:var(--green)}
+.container{width:min(1180px,calc(100% - 40px));margin:0 auto}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--green);margin:0 0 10px}
+.lede{font-size:clamp(17px,2vw,21px);color:var(--muted);max-width:760px}
+.small{font-size:13px;color:var(--muted)}
+.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;border:1px solid transparent;font-weight:650;text-decoration:none;transition:.18s;cursor:pointer}
+.button.primary{background:var(--green);color:#fff}
+.button.primary:hover{background:var(--green-dark)}
+.button.secondary{border-color:var(--line);color:var(--ink);background:#fff}
+.button.secondary:hover{border-color:var(--green);color:var(--green)}
+.button.full{width:100%}
 
-const DEFAULT_SITE = {
-  lat: 60.1700,
-  lng: 24.9400
-};
+.site-header{position:sticky;top:0;z-index:1000;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.header-inner{display:flex;align-items:center;justify-content:space-between;min-height:70px}
+.brand{font-family:Sora,sans-serif;font-weight:700;font-size:21px;color:var(--ink);text-decoration:none;letter-spacing:-.02em}
+nav{display:flex;gap:24px}
+nav a{color:var(--muted);text-decoration:none;font-weight:550;font-size:15px}
+nav a:hover{color:var(--green)}
 
-const map = L.map("map", {
-  zoomControl: true,
-  attributionControl: true
-}).setView([DEFAULT_SITE.lat, DEFAULT_SITE.lng], 16);
+.hero{padding:88px 0 64px;background:radial-gradient(900px 420px at 82% -10%,rgba(13,107,79,.13),transparent),linear-gradient(180deg,#fff,var(--pale))}
+.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 14px}
+.demo-note{font-size:14px;color:var(--muted)}
 
-const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-});
+.intro{padding:76px 0;background:#fff}
+.intro-grid{display:grid;grid-template-columns:1.25fr .75fr;gap:48px;align-items:center}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.stat{background:var(--pale);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.stat span{display:block;font-family:Sora,sans-serif;font-size:30px;font-weight:700;color:var(--green)}
+.stat p{margin:6px 0 0;font-size:14px;color:var(--muted)}
 
-const satellite = L.tileLayer(
-  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
-  {
-    maxZoom: 19,
-    attribution: "Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community"
-  }
-);
+.explorer{padding:72px 0;background:var(--pale);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.section-head{max-width:760px;margin-bottom:32px}
+.explorer-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
+.controls h3,.results h3{margin-top:0}
+.control{margin-bottom:18px}
+.control label{display:block;font-size:14px;font-weight:650;margin-bottom:8px}
+input[type=range]{width:100%;accent-color:var(--green)}
+input[type=number],input[type=date]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;color:var(--ink)}
 
-satellite.addTo(map);
-L.control.layers({
-  "Satellite imagery": satellite,
-  "OpenStreetMap": osm
-}, null, { position: "topright", collapsed: false }).addTo(map);
-L.control.scale({ imperial: false }).addTo(map);
+.location-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.location-actions .button{min-height:42px;padding:0 12px;font-size:14px}
+.location-status{font-size:13px;color:var(--muted);background:var(--pale);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 22px}
+.location-status.success{border-color:#9fd3bd;color:#0b5c43}
+.location-status.error{border-color:#f3b4a3;color:#a63a12}
 
-// Distinct, explicitly draggable source marker.
-const sourceIcon = L.divIcon({
-  className: "source-marker",
-  html: `
-    <div class="source-pin" aria-hidden="true">
-      <svg viewBox="0 0 24 24">
-        <path d="M12 2c-4.4 0-8 3.6-8 8 0 5.7 7.1 11.4 7.4 11.7.2.2.4.3.6.3s.4-.1.6-.3C12.9 21.4 20 15.7 20 10c0-4.4-3.6-8-8-8z" fill="#c2410c"/>
-        <circle cx="12" cy="10" r="3.2" fill="#fff"/>
-      </svg>
-    </div>
-  `,
-  iconSize: [38, 48],
-  iconAnchor: [19, 46]
-});
+.compass{display:flex;align-items:center;gap:18px;margin-bottom:10px}
+.dial{position:relative;width:96px;height:96px;border-radius:50%;background:conic-gradient(from 0deg,#eef4f1 0 360deg);border:1px solid var(--line);flex:none}
+.dial span{position:absolute;font-size:10px;font-weight:750;color:var(--muted)}
+.north{top:5px;left:50%;transform:translateX(-50%)}
+.east{right:7px;top:50%;transform:translateY(-50%)}
+.south{bottom:5px;left:50%;transform:translateX(-50%)}
+.west{left:7px;top:50%;transform:translateY(-50%)}
+.arrow{position:absolute;inset:12px;color:var(--green);transition:transform .12s linear}
+.arrow svg{width:100%;height:100%}
+.compass-readout strong{display:block;font-family:Sora,sans-serif;font-size:22px}
+.compass-readout span{font-size:13px;color:var(--muted)}
 
-const source = L.marker([DEFAULT_SITE.lat, DEFAULT_SITE.lng], {
-  draggable: true,
-  autoPan: true,
-  keyboard: false,
-  icon: sourceIcon,
-  zIndexOffset: 1000,
-  title: "Hypothetical methane source",
-  alt: "Draggable hypothetical methane source marker"
-}).addTo(map);
+.map-wrap{position:relative}
+#map{height:660px;border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--shadow)}
+.map-legend{position:absolute;left:16px;bottom:16px;z-index:800;display:flex;flex-wrap:wrap;gap:14px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:12px;font-weight:600}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.dot.source{background:var(--accent)}
+.dot.sensor{background:var(--blue)}
+.dot.area{background:#fdba74}
 
-source.bindTooltip("Drag me: hypothetical source", {
-  permanent: true,
-  direction: "top",
-  offset: [0, -48],
-  className: "source-tooltip"
-});
+.results{min-height:300px}
+.metric{margin:14px 0;padding:14px;background:var(--pale);border:1px solid var(--line);border-radius:12px}
+.metric strong{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
+.metric span{display:block;margin-top:4px;font-family:Sora,sans-serif;font-size:22px;font-weight:700}
+.results p:last-child{margin-bottom:0}
 
-source.on("dragstart", () => source.closeTooltip());
-source.on("dragend", () => source.openTooltip());
+.method{padding:80px 0}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+.card h3{font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:15px}
 
-const sensorPositions = [
-  [DEFAULT_SITE.lat + 0.0018, DEFAULT_SITE.lng - 0.0022],
-  [DEFAULT_SITE.lat - 0.0012, DEFAULT_SITE.lng + 0.0025],
-  [DEFAULT_SITE.lat - 0.0025, DEFAULT_SITE.lng - 0.0015],
-  [DEFAULT_SITE.lat + 0.0008, DEFAULT_SITE.lng + 0.0018]
-];
+.limitations{padding:72px 0;background:var(--pale);border-top:1px solid var(--line)}
+.limit-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.limit-grid h3{font-size:17px}
+.limit-grid p{font-size:14px;color:var(--muted)}
 
-const sensors = sensorPositions.map((position, index) =>
-  L.marker(position, {
-    draggable: true,
-    title: `Monitoring sensor ${index + 1}`
-  }).addTo(map)
-);
+.cta{padding:80px 0;background:linear-gradient(120deg,var(--green-dark),var(--green));color:#fff}
+.cta h2{color:#fff}
+.cta p{color:rgba(255,255,255,.84);max-width:640px}
+.cta-inner{display:flex;align-items:center;justify-content:space-between;gap:32px}
+.cta .button.primary{background:#fff;color:var(--green-dark)}
+.cta .button.primary:hover{filter:brightness(.95)}
 
-const windInput = document.getElementById("wind-dir");
-const windSpeedInput = document.getElementById("wind-speed");
-const hoursInput = document.getElementById("hours");
-const rateInput = document.getElementById("rate");
-const latitudeInput = document.getElementById("latitude");
-const longitudeInput = document.getElementById("longitude");
-const locationButton = document.getElementById("set-location");
-const locateButton = document.getElementById("use-my-location");
-const windArrow = document.getElementById("wind-arrow");
-const resultsPanel = document.getElementById("results");
-const locationStatus = document.getElementById("location-status");
-const startDateInput = document.getElementById("wind-start-date");
-const endDateInput = document.getElementById("wind-end-date");
-const loadWindButton = document.getElementById("load-wind-data");
-const windDataStatus = document.getElementById("wind-data-status");
+.site-footer{padding:28px 0;border-top:1px solid var(--line);background:#fff}
+.footer-inner{display:flex;justify-content:space-between;gap:16px;font-size:14px;color:var(--muted)}
 
-function windDirectionName(degrees) {
-  const names = [
-    "north", "north-east", "east", "south-east",
-    "south", "south-west", "west", "north-west"
-  ];
-  return names[Math.round(degrees / 45) % 8];
+@media(max-width:1000px){
+ .intro-grid,.explorer-grid{grid-template-columns:1fr}
+ .cards,.limit-grid{grid-template-columns:1fr 1fr}
+ .cta-inner{flex-direction:column;align-items:flex-start}
+ nav{display:none}
+ #map{height:520px}
+}
+@media(max-width:620px){
+ .cards,.limit-grid,.stat-grid{grid-template-columns:1fr}
+ .hero{padding:64px 0 48px}
+ .compass{justify-content:center}
+ #map{height:450px}
+ .footer-inner{flex-direction:column}
 }
 
-function updateControls() {
-  const direction = +windInput.value;
-  const speed = +windSpeedInput.value;
-  const hours = +hoursInput.value;
-  const rate = +rateInput.value;
+.source-marker{background:transparent;border:0}
+.source-pin{width:38px;height:48px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.28));cursor:grab;pointer-events:auto}
+.source-pin:active{cursor:grabbing}
+.source-pin svg{width:100%;height:100%;display:block}
+.source-tooltip{background:#c2410c;border:0;color:#fff;font-weight:650;font-size:12px;padding:5px 9px;border-radius:7px;box-shadow:none}
+.source-tooltip::before{border-top-color:#c2410c}
 
-  document.getElementById("wind-dir-value").textContent = `${direction}°`;
-  document.querySelector(".compass-readout span").textContent =
-    `Wind from the ${windDirectionName(direction)}`;
-  document.getElementById("wind-speed-value").textContent = `${speed.toFixed(1)} m/s`;
-  document.getElementById("hours-value").textContent = `${hours} hours`;
-  document.getElementById("rate-value").textContent = `${rate} kg/h`;
-
-  // Meteorological wind direction is the direction FROM which wind blows.
-  // The arrow therefore points toward the wind origin: direction + 180°.
-  windArrow.style.transform = `rotate(${direction + 180}deg)`;
-}
-
-[windInput, windSpeedInput, hoursInput, rateInput].forEach(input =>
-  input.addEventListener("input", updateControls)
-);
-
-updateControls();
-
-function setSiteLocation(latitude, longitude, zoom = 17) {
-  const lat = Number(latitude);
-  const lng = Number(longitude);
-
-  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
-    locationStatus.textContent = "Enter a valid latitude and longitude.";
-    locationStatus.className = "location-status error";
-    return;
-  }
-
-  map.setView([lat, lng], zoom);
-  locationStatus.textContent =
-    "Site location updated. Drag the source and sensor markers to configure the monitoring layout.";
-  locationStatus.className = "location-status success";
-}
-
-locationButton.addEventListener("click", () => {
-  setSiteLocation(latitudeInput.value, longitudeInput.value);
-});
-
-[latitudeInput, longitudeInput].forEach(input => {
-  input.addEventListener("keydown", event => {
-    if (event.key === "Enter") setSiteLocation(latitudeInput.value, longitudeInput.value);
-  });
-});
-
-locateButton.addEventListener("click", () => {
-  if (!navigator.geolocation) {
-    locationStatus.textContent = "Your browser does not support location detection.";
-    locationStatus.className = "location-status error";
-    return;
-  }
-
-  locationStatus.textContent = "Detecting your approximate location…";
-  locationStatus.className = "location-status";
-
-  navigator.geolocation.getCurrentPosition(
-    position => {
-      latitudeInput.value = position.coords.latitude.toFixed(6);
-      longitudeInput.value = position.coords.longitude.toFixed(6);
-      setSiteLocation(position.coords.latitude, position.coords.longitude, 17);
-    },
-    () => {
-      locationStatus.textContent =
-        "Location permission was denied or unavailable. Enter coordinates manually instead.";
-      locationStatus.className = "location-status error";
-    },
-    { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
-  );
-});
-
-function isoDate(date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function setDefaultWindDates() {
-  const end = new Date();
-  end.setDate(end.getDate() - 6);
-  const start = new Date(end);
-  start.setDate(start.getDate() - 6);
-
-  startDateInput.value = isoDate(start);
-  endDateInput.value = isoDate(end);
-}
-
-setDefaultWindDates();
-
-function vectorAverageWind(records) {
-  let sinSum = 0;
-  let cosSum = 0;
-  let speedSum = 0;
-  let validCount = 0;
-
-  records.forEach(record => {
-    if (record.wind_direction === null || record.wind_speed === null) return;
-
-    const radians = record.wind_direction * Math.PI / 180;
-    sinSum += Math.sin(radians);
-    cosSum += Math.cos(radians);
-    speedSum += record.wind_speed;
-    validCount++;
-  });
-
-  if (!validCount) return null;
-
-  return {
-    direction: (Math.atan2(sinSum, cosSum) * 180 / Math.PI + 360) % 360,
-    speed: speedSum / validCount,
-    samples: validCount
-  };
-}
-
-loadWindButton.addEventListener("click", async () => {
-  const latitude = Number(latitudeInput.value);
-  const longitude = Number(longitudeInput.value);
-  const startDate = startDateInput.value;
-  const endDate = endDateInput.value;
-
-  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-    windDataStatus.textContent = "Set a valid site location before loading wind data.";
-    windDataStatus.className = "location-status error";
-    return;
-  }
-
-  if (!startDate || !endDate || startDate > endDate) {
-    windDataStatus.textContent = "Choose a valid historical date range.";
-    windDataStatus.className = "location-status error";
-    return;
-  }
-
-  windDataStatus.textContent = "Loading historical wind data…";
-  windDataStatus.className = "location-status";
-
-  const url = new URL("https://archive-api.open-meteo.com/v1/archive");
-  url.searchParams.set("latitude", latitude);
-  url.searchParams.set("longitude", longitude);
-  url.searchParams.set("start_date", startDate);
-  url.searchParams.set("end_date", endDate);
-  url.searchParams.set("hourly", "wind_speed_10m,wind_direction_10m");
-  url.searchParams.set("wind_speed_unit", "ms");
-  url.searchParams.set("timezone", "auto");
-
-  try {
-    const response = await fetch(url);
-    if (!response.ok) throw new Error("Wind-data request failed");
-
-    const data = await response.json();
-    const times = data.hourly?.time || [];
-    const speeds = data.hourly?.wind_speed_10m || [];
-    const directions = data.hourly?.wind_direction_10m || [];
-
-    const records = times.map((time, index) => ({
-      time,
-      wind_speed: speeds[index],
-      wind_direction: directions[index]
-    }));
-
-    const summary = vectorAverageWind(records);
-
-    if (!summary) {
-      windDataStatus.textContent = "No usable wind observations were returned for this period.";
-      windDataStatus.className = "location-status error";
-      return;
-    }
-
-    windInput.value = Math.round(summary.direction);
-    windSpeedInput.value = Math.min(10, Math.max(0.3, summary.speed)).toFixed(1);
-    updateControls();
-
-    const calmHours = records.filter(
-      record => record.wind_speed !== null && record.wind_speed < 1
-    ).length;
-
-    windDataStatus.innerHTML = `
-      <strong>Historical wind summary</strong><br>
-      ${summary.samples} hourly observations loaded.<br>
-      Average speed: ${summary.speed.toFixed(1)} m/s.<br>
-      Prevailing direction: ${Math.round(summary.direction)}°
-      (wind from the ${windDirectionName(Math.round(summary.direction))}).<br>
-      Calm hours, below 1 m/s: ${calmHours}.
-    `;
-    windDataStatus.className = "location-status success";
-  } catch (error) {
-    windDataStatus.textContent =
-      "Could not load historical wind data. Check the date range and try again.";
-    windDataStatus.className = "location-status error";
-  }
-});
-
-function bearingBetween(from, to) {
-  const lat1 = from.lat * Math.PI / 180;
-  const lat2 = to.lat * Math.PI / 180;
-  const deltaLng = (to.lng - from.lng) * Math.PI / 180;
-
-  const y = Math.sin(deltaLng) * Math.cos(lat2);
-  const x =
-    Math.cos(lat1) * Math.sin(lat2) -
-    Math.sin(lat1) * Math.cos(lat2) * Math.cos(deltaLng);
-
-  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-}
-
-function destinationPoint(origin, bearingDegrees, distanceMeters) {
-  const earthRadius = 6371000;
-  const bearing = bearingDegrees * Math.PI / 180;
-  const lat1 = origin.lat * Math.PI / 180;
-  const lng1 = origin.lng * Math.PI / 180;
-  const angularDistance = distanceMeters / earthRadius;
-
-  const lat2 = Math.asin(
-    Math.sin(lat1) * Math.cos(angularDistance) +
-    Math.cos(lat1) * Math.sin(angularDistance) * Math.cos(bearing)
-  );
-
-  const lng2 = lng1 + Math.atan2(
-    Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(lat1),
-    Math.cos(angularDistance) - Math.sin(lat1) * Math.sin(lat2)
-  );
-
-  return [lat2 * 180 / Math.PI, lng2 * 180 / Math.PI];
-}
-
-function analyzeScenario(scenario) {
-  const {
-    windDirection,
-    windSpeed,
-    monitoringHours,
-    sourceRate,
-    source,
-    sensors
-  } = scenario;
-
-  let coverage = 0;
-
-  sensors.forEach(sensor => {
-    const distance = map.distance(
-      [source.lat, source.lng],
-      [sensor.lat, sensor.lng]
-    );
-    const bearing = bearingBetween(source, sensor);
-    const difference = Math.abs(((bearing - windDirection + 180) % 360) - 180);
-
-    if (distance < 800 && difference < 75) coverage++;
-  });
-
-  let detectable = false;
-  let confidence = "Low";
-  let interpretation =
-    "No sensor is sufficiently downwind of the hypothetical source under these wind conditions.";
-
-  if (coverage === 0) {
-    detectable = false;
-  } else if (windSpeed < 1) {
-    detectable = coverage >= 2;
-    confidence = "Low";
-    interpretation = "Wind speed is low, which reduces dispersion-model reliability.";
-  } else if (coverage === 1) {
-    detectable = sourceRate >= 20;
-    confidence = "Medium";
-    interpretation = "Limited downwind coverage; location uncertainty remains high.";
-  } else {
-    detectable = true;
-    confidence = coverage >= 3 && monitoringHours >= 24 ? "High" : "Medium";
-    interpretation = "Multiple sensors provide useful downwind coverage.";
-  }
-
-  const likelyLatLng = destinationPoint(source, windDirection, 220);
-  const radiusMeters = 55 + 18 * windSpeed;
-  const estimatedRate = detectable ? sourceRate : 0;
-  const lower = estimatedRate * (confidence === "High" ? 0.55 : 0.35);
-  const upper = estimatedRate * (confidence === "High" ? 1.45 : 2.1);
-
-  return {
-    detectable,
-    confidence,
-    interpretation,
-    coverage,
-    estimatedRate,
-    uncertainty: [lower, upper],
-    likelySourceArea: {
-      center: likelyLatLng,
-      radius: radiusMeters
-    }
-  };
-}
-
-function renderResults(result) {
-  if (window.areaLayer) map.removeLayer(window.areaLayer);
-
-  window.areaLayer = L.circle(result.likelySourceArea.center, {
-    radius: result.likelySourceArea.radius,
-    color: result.detectable ? "#c2410c" : "#64748b",
-    weight: 2,
-    fillColor: result.detectable ? "#fdba74" : "#cbd5e1",
-    fillOpacity: 0.28,
-    dashArray: "6 6",
-    interactive: false
-  }).addTo(map);
-
-  resultsPanel.innerHTML = `
-    <h3>Results</h3>
-    <div class="metric">
-      <strong>Detection assessment</strong>
-      <span>${result.detectable ? "Likely detectable" : "Not reliably detectable"}</span>
-    </div>
-    <div class="metric">
-      <strong>Confidence</strong>
-      <span>${result.confidence}</span>
-    </div>
-    <div class="metric">
-      <strong>Estimated emission rate</strong>
-      <span>${result.estimatedRate.toFixed(1)} kg/h</span>
-    </div>
-    <div class="metric">
-      <strong>Indicative uncertainty range</strong>
-      <span>${result.uncertainty[0].toFixed(1)}–${result.uncertainty[1].toFixed(1)} kg/h</span>
-    </div>
-    <div class="metric">
-      <strong>Downwind sensor coverage</strong>
-      <span>${result.coverage} sensor(s)</span>
-    </div>
-    <p>${result.interpretation}</p>
-    <p class="small">
-      This is a simplified synthetic demonstration. It does not perform a pyELQ Bayesian inversion and is not
-      suitable for compliance reporting or operational decisions.
-    </p>`;
-}
-
-document.getElementById("run").addEventListener("click", () => {
-  const scenario = {
-    windDirection: +windInput.value,
-    windSpeed: +windSpeedInput.value,
-    monitoringHours: +hoursInput.value,
-    sourceRate: +rateInput.value,
-    source: {
-      lat: source.getLatLng().lat,
-      lng: source.getLatLng().lng
-    },
-    sensors: sensors.map(sensor => {
-      const position = sensor.getLatLng();
-      return { lat: position.lat, lng: position.lng };
-    })
-  };
-
-  renderResults(analyzeScenario(scenario));
-});
-
-document.getElementById("year").textContent = new Date().getFullYear();
-document.getElementById("run").click();
+.sensor-marker{background:transparent;border:0}
+.sensor-pin{width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;cursor:grab}
+select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;color:var(--ink);background:#fff}
+.metric .sub{display:block;margin-top:2px;font-size:12px;font-style:normal;color:var(--muted)}
+.dot.area{background:rgba(194,65,12,.55)}
