@@ -29,7 +29,7 @@
 <main id="main">
   <section class="container title-block">
     <h1>Methane Source Explorer</h1>
-    <p class="lede">Place a hypothetical methane source and fixed sensors on a site, set the wind, and see how often the source would be detectable. The map shows modelled methane enhancement around the source, spreading downwind. You can switch it to the area the sensors can detect.</p>
+    <p class="lede">Place hypothetical methane sources and fixed sensors on a site, set the wind, and see how often the sources would be detectable. The map shows modelled methane enhancement around the source, spreading downwind. You can switch it to the area the sensors can detect.</p>
   </section>
 
   <section id="explorer" class="container workspace">
@@ -45,7 +45,7 @@
       <div class="map-wrap">
         <div id="map" aria-label="Interactive map of the monitoring layout"></div>
         <div class="map-legend">
-          <span><i class="dot source"></i>Hypothetical source</span>
+          <span><i class="dot source"></i>Hypothetical sources</span>
           <span><i class="dot sensor"></i>Sensor</span>
           <span><i class="dot area"></i><span id="legend-heat">Modelled mean methane enhancement, 0.05–20 ppm (log scale)</span></span>
         </div>
@@ -86,7 +86,11 @@
             <option value="conc" selected>Methane concentration from the source</option>
             <option value="footprint">Source area the sensors can detect</option>
           </select></div>
-        <div class="control"><label for="rate">Source rate <b id="rate-value">35 kg/h</b></label>
+        <div class="control"><label for="source-select">Selected source</label>
+          <select id="source-select"></select></div>
+        <div class="pair"><button id="add-source" class="button secondary" type="button">Add source</button>
+          <button id="remove-source" class="button secondary" type="button">Remove source</button></div>
+        <div class="control"><label for="rate">Rate of selected source <b id="rate-value">35 kg/h</b></label>
           <input id="rate" type="range" min="0" max="200" step="1" value="35"></div>
         <div class="control"><label for="threshold">Detection threshold <b id="threshold-value">0.5 ppm</b></label>
           <input id="threshold" type="range" min="0.1" max="5" step="0.1" value="0.5"></div>
@@ -94,8 +98,8 @@
           <div class="pair"><button id="add-sensor" class="button secondary" type="button">Add sensor</button>
           <button id="remove-sensor" class="button secondary" type="button">Remove sensor</button></div></div>
         <button id="optimise" class="button primary full" type="button">Optimise sensor placement</button>
-        <p id="optimise-status" class="location-status">Moves the sensors to where they best see the source pin under the current wind.</p>
-        <p class="small">Drag the orange source pin and the numbered sensors on the map.</p>
+        <p id="optimise-status" class="location-status">Moves the sensors to where they best see all source pins under the current wind.</p>
+        <p class="small">Drag the numbered source pins and the blue sensors. Click a source pin to select it and set its rate.</p>
       </details>
 
       <details class="group">
