@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Methane Source Explorer | Aroheina</title>
-<meta name="description" content="Explore how methane sensors, wind conditions, and monitoring duration can affect emission-source detectability and localization. A synthetic-data demonstration.">
+<meta name="description" content="Explore how methane sensor placement, wind conditions, and monitoring duration can affect emission-source detectability and localization. A synthetic-data demonstration.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
@@ -38,29 +38,27 @@
         <a class="button primary" href="#explorer">Try the demonstration</a>
         <a class="button secondary" href="#how-it-works">How it works</a>
       </div>
-      <p class="demo-note">Synthetic demonstration data. No upload, account, or personal data required.</p>
+      <p class="demo-note">Synthetic demonstration. No measurement files or personal site data are uploaded.</p>
     </div>
   </section>
 
   <section class="intro">
     <div class="container intro-grid">
       <div>
-        <h2>A practical way to explore monitoring scenarios</h2>
+        <h2>Explore a monitoring scenario</h2>
         <p>
           Continuous methane measurements, combined with wind observations, can help identify where emissions
-          are likely to originate and estimate how much methane may be released. This demonstration lets you
-          experiment with a simplified refinery monitoring scenario.
+          are likely to originate and estimate how much methane may be released.
         </p>
         <p>
-          Move the potential source and monitoring sensors, rotate the prevailing wind direction, and adjust
-          the monitoring period. The tool illustrates how downwind coverage and environmental conditions
-          influence the confidence of a source-location estimate.
+          Set a site location, choose satellite or map imagery, position a hypothetical source and monitoring
+          sensors, rotate the prevailing wind direction, and run the scenario analysis.
         </p>
       </div>
       <div class="stat-grid">
+        <div class="stat"><span>GPS</span><p>Set or detect a site location</p></div>
+        <div class="stat"><span>2</span><p>Map background options</p></div>
         <div class="stat"><span>4</span><p>Adjustable monitoring sensors</p></div>
-        <div class="stat"><span>360°</span><p>Wind-direction scenarios</p></div>
-        <div class="stat"><span>1–168 h</span><p>Monitoring-period scenarios</p></div>
         <div class="stat"><span>0</span><p>Files uploaded</p></div>
       </div>
     </div>
@@ -70,11 +68,32 @@
     <div class="container">
       <div class="section-head">
         <h2>Interactive demonstration</h2>
-        <p>Drag the source and sensors, rotate the wind arrow, and run the scenario analysis.</p>
+        <p>Set the site location, drag the source and sensors, rotate the wind arrow, and run the analysis.</p>
       </div>
 
       <div class="explorer-grid">
         <aside class="panel controls">
+          <h3>Site location</h3>
+
+          <div class="control">
+            <label for="latitude">Latitude</label>
+            <input id="latitude" type="number" step="0.000001" min="-90" max="90" value="60.170000">
+          </div>
+
+          <div class="control">
+            <label for="longitude">Longitude</label>
+            <input id="longitude" type="number" step="0.000001" min="-180" max="180" value="24.940000">
+          </div>
+
+          <div class="location-actions">
+            <button id="set-location" class="button secondary">Set location</button>
+            <button id="use-my-location" class="button secondary">Use my location</button>
+          </div>
+
+          <p id="location-status" class="location-status">
+            Enter coordinates or use your browser location. The demonstration does not store your location.
+          </p>
+
           <h3>Scenario settings</h3>
 
           <div class="control">
@@ -116,11 +135,11 @@
           </div>
 
           <button id="run" class="button primary full">Run demonstration analysis</button>
-          <p class="small">Drag the orange source marker and blue sensor markers directly on the site map.</p>
+          <p class="small">Drag the orange source marker and blue sensor markers directly on the map.</p>
         </aside>
 
         <div class="map-wrap">
-          <div id="map" aria-label="Interactive refinery monitoring map"></div>
+          <div id="map" aria-label="Interactive satellite monitoring map"></div>
           <div class="map-legend">
             <span><i class="dot source"></i>Hypothetical source</span>
             <span><i class="dot sensor"></i>Monitoring sensor</span>
@@ -142,35 +161,22 @@
         <h2>How the demonstration works</h2>
         <p>The scenario uses a simplified dispersion concept to show why monitoring design matters.</p>
       </div>
-
       <div class="cards">
         <article class="card">
           <h3>1. Sensors observe concentrations</h3>
-          <p>
-            In a real monitoring campaign, fixed sensors continuously record methane concentrations. Their
-            position relative to potential emission sources and prevailing winds affects what they can observe.
-          </p>
+          <p>In a real monitoring campaign, fixed sensors continuously record methane concentrations. Their position relative to potential sources and wind affects what they observe.</p>
         </article>
         <article class="card">
           <h3>2. Wind carries the signal</h3>
-          <p>
-            Wind direction determines which sensors are downwind of a source. Wind speed influences how quickly
-            a plume disperses and how concentrated the observed signal may be.
-          </p>
+          <p>Wind direction determines which sensors are downwind of a source. Wind speed influences plume dispersion and observed concentration.</p>
         </article>
         <article class="card">
           <h3>3. Coverage shapes confidence</h3>
-          <p>
-            Multiple well-placed sensors and a sufficiently long monitoring period improve the basis for
-            interpreting a possible source location and emission rate.
-          </p>
+          <p>Multiple well-placed sensors and a sufficiently long monitoring period improve the basis for interpreting a possible source location and emission rate.</p>
         </article>
         <article class="card">
           <h3>4. Results remain estimates</h3>
-          <p>
-            Source localization and quantification involve uncertainty. A credible assessment requires suitable
-            sensors, high-quality wind data, calibration, quality control, and expert interpretation.
-          </p>
+          <p>Credible assessment requires suitable sensors, high-quality wind data, calibration, quality control, and expert interpretation.</p>
         </article>
       </div>
     </div>
@@ -182,15 +188,15 @@
       <div class="limit-grid">
         <div>
           <h3>Synthetic scenario</h3>
-          <p>This tool uses an imaginary refinery layout and simplified assumptions. It does not analyse a real facility or real measurements.</p>
+          <p>This tool uses simplified assumptions. It does not analyse real measurements or provide a site-specific emissions assessment.</p>
         </div>
         <div>
           <h3>Not a compliance tool</h3>
-          <p>It does not provide certified emissions reporting, regulatory compliance evidence, or a substitute for a site-specific monitoring campaign.</p>
+          <p>It does not provide certified emissions reporting, regulatory compliance evidence, or a substitute for a monitoring campaign.</p>
         </div>
         <div>
-          <h3>No user data collected</h3>
-          <p>The demonstration runs in your browser. It does not require an account or upload measurement files.</p>
+          <h3>Location stays in your browser</h3>
+          <p>Coordinates and marker positions are used only in your browser for the demonstration. They are not uploaded or stored by this page.</p>
         </div>
         <div>
           <h3>Production analyses differ</h3>
@@ -204,10 +210,7 @@
     <div class="container cta-inner">
       <div>
         <h2>Considering methane monitoring?</h2>
-        <p>
-          For organisations assessing methane emissions at industrial sites, monitoring design and data
-          interpretation can make a substantial difference to the usefulness of the results.
-        </p>
+        <p>For organisations assessing methane emissions at industrial sites, monitoring design and data interpretation can make a substantial difference to the usefulness of the results.</p>
       </div>
       <a class="button primary" href="mailto:hello@aroheina.online?subject=Methane%20monitoring%20enquiry">Request a site assessment</a>
     </div>
