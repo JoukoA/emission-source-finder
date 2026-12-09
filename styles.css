@@ -94,3 +94,15 @@ input[type=number],input[type=date],select{width:100%;padding:9px 10px;border:1p
  #map{height:60vh}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.arrow{transition:none}}
+
+.button.primary{background:var(--green);border-color:var(--green);color:#fff}
+.button.primary:hover{background:var(--green-dark);border-color:var(--green-dark);color:#fff}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.search{position:relative;margin-bottom:12px}
+.search-row{display:flex;gap:10px}
+.search-row input{flex:1;min-width:0;padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:15px var(--font);color:var(--ink)}
+.search-results{position:absolute;z-index:900;left:0;right:0;top:100%;margin:4px 0 0;padding:0;list-style:none;background:#fff;border:1px solid var(--line);border-radius:8px;max-height:260px;overflow:auto;box-shadow:0 8px 24px rgba(19,36,32,.12)}
+.search-results:empty{display:none}
+.search-results button{display:block;width:100%;text-align:left;padding:10px 12px;border:0;background:none;font:14px var(--font);color:var(--ink);cursor:pointer}
+.search-results button:hover,.search-results button:focus-visible{background:var(--pale)}
+.search-results .muted{padding:10px 12px;font-size:13px;color:var(--muted)}
