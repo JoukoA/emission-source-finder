@@ -37,18 +37,63 @@ satellite.addTo(map);
 L.control.layers({ "Satellite imagery": satellite, "OpenStreetMap": osm }, null, { position: "topright", collapsed: false }).addTo(map);
 L.control.scale({ imperial: false }).addTo(map);
 
-const sourceIcon = L.divIcon({
-  className: "source-marker",
-  html: `<div class="source-pin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c-4.4 0-8 3.6-8 8 0 5.7 7.1 11.4 7.4 11.7.2.2.4.3.6.3s.4-.1.6-.3C12.9 21.4 20 15.7 20 10c0-4.4-3.6-8-8-8z" fill="#c2410c"/><circle cx="12" cy="10" r="3.2" fill="#fff"/></svg></div>`,
-  iconSize: [38, 48], iconAnchor: [19, 46]
-});
-const source = L.marker([DEFAULT_SITE.lat, DEFAULT_SITE.lng], {
-  draggable: true, autoPan: true, keyboard: false, icon: sourceIcon, zIndexOffset: 1000,
-  title: "Hypothetical methane source", alt: "Draggable hypothetical methane source marker"
-}).addTo(map);
-source.bindTooltip("Drag me: hypothetical source", { permanent: true, direction: "top", offset: [0, -48], className: "source-tooltip" });
-source.on("dragstart", () => source.closeTooltip());
-source.on("dragend", () => source.openTooltip());
+const MAX_SOURCES = 6;
+const sources = [];   // { marker, rate }
+let selected = 0;
+
+function sourceIcon(n, isSel) {
+  const ring = isSel ? ' stroke="#132420" stroke-width="1.6"' : "";
+  return L.divIcon({
+    className: "source-marker",
+    html: `<div class="source-pin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c-4.4 0-8 3.6-8 8 0 5.7 7.1 11.4 7.4 11.7.2.2.4.3.6.3s.4-.1.6-.3C12.9 21.4 20 15.7 20 10c0-4.4-3.6-8-8-8z" fill="#c2410c"${ring}/><circle cx="12" cy="10" r="4.4" fill="#fff"/><text x="12" y="12.3" text-anchor="middle" font-size="6.4" font-weight="700" fill="#c2410c" font-family="sans-serif">${n}</text></svg></div>`,
+    iconSize: [38, 48], iconAnchor: [19, 46]
+  });
+}
+function refreshSourceUI() {
+  sources.forEach((s, i) => {
+    s.marker.setIcon(sourceIcon(i + 1, i === selected));
+    s.marker.setTooltipContent(`S${i + 1} · ${s.rate} kg/h`);
+  });
+  const sel = $("source-select");
+  if (sel) {
+    sel.innerHTML = "";
+    sources.forEach((s, i) => { const o = document.createElement("option"); o.value = i; o.textContent = `Source ${i + 1}`; sel.appendChild(o); });
+    sel.value = selected;
+  }
+  $("rate").value = sources[selected].rate;
+}
+function selectSource(i) { selected = i; refreshSourceUI(); schedule(); }
+function addSource(latlng, rate = 35) {
+  const n = sources.length + 1;
+  const marker = L.marker(latlng, {
+    draggable: true, autoPan: true, keyboard: false, icon: sourceIcon(n, false), zIndexOffset: 1000,
+    title: `Hypothetical methane source ${n}`, alt: `Draggable hypothetical methane source ${n}`
+  }).addTo(map);
+  marker.bindTooltip("", { permanent: true, direction: "top", offset: [0, -48], className: "source-tooltip" });
+  const s = { marker, rate };
+  marker.on("drag", schedule);
+  marker.on("dragend", schedule);
+  marker.on("click", () => selectSource(sources.indexOf(s)));
+  sources.push(s);
+  refreshSourceUI();
+}
+addSource([DEFAULT_SITE.lat, DEFAULT_SITE.lng]);
+
+if ($("add-source")) {
+  $("add-source").addEventListener("click", () => {
+    if (sources.length >= MAX_SOURCES) return;
+    const c = map.getCenter();
+    addSource([c.lat + (Math.random() - 0.5) * 0.002, c.lng + (Math.random() - 0.5) * 0.003]);
+    selectSource(sources.length - 1);
+  });
+  $("remove-source").addEventListener("click", () => {
+    if (sources.length <= 1) return;
+    map.removeLayer(sources[selected].marker);
+    sources.splice(selected, 1);
+    selectSource(Math.min(selected, sources.length - 1));
+  });
+  $("source-select").addEventListener("change", e => selectSource(+e.target.value));
+}
 
 const sensors = [];
 function addSensor(latlng) {
@@ -63,8 +108,6 @@ function addSensor(latlng) {
 }
 [[0.0018, -0.0022], [-0.0012, 0.0025], [-0.0025, -0.0015], [0.0008, 0.0018]]
   .forEach(([a, b]) => addSensor([DEFAULT_SITE.lat + a, DEFAULT_SITE.lng + b]));
-source.on("drag", schedule);
-source.on("dragend", schedule);
 
 $("add-sensor").addEventListener("click", () => {
   if (sensors.length >= 8) return;
@@ -147,6 +190,25 @@ function unitMax(src, sens, c, cls) {
   return best;
 }
 
+const getSources = () => sources.map(s => { const p = toXY(s.marker.getLatLng()); return { x: p.x, y: p.y, rate: s.rate }; });
+
+// Total modelled enhancement (ppm) at a point from all sources for one wind condition (plumes add).
+function concAt(pt, srcs, c, cls) {
+  const b = (c.dir + 180) * D2R, ux = Math.sin(b), uy = Math.cos(b);
+  let t = 0;
+  for (const s of srcs) {
+    const dx = pt.x - s.x, dy = pt.y - s.y;
+    t += s.rate * plumeUnit(dx * ux + dy * uy, -dx * uy + dy * ux, c.u, cls);
+  }
+  return t;
+}
+// Share of time at least one sensor sees the combined enhancement above the threshold.
+function siteFraction(srcs, sens, conds, cls, thr) {
+  let f = 0;
+  for (const c of conds) if (sens.some(p => concAt(p, srcs, c, cls) >= thr)) f += c.w;
+  return f;
+}
+
 function detectableFraction(src, sens, conds, cls, rate, thr) {
   let f = 0;
   for (let i = 0; i < conds.length; i++) {
@@ -171,12 +233,11 @@ function minRate(src, sens, conds, cls, thr, share) {
 
 // ---------- Heat map overlay ----------
 let heatLayer = null;
-function drawHeat(sens, conds, cls, rate, thr) {
+function drawHeat(sens, conds, cls, thr) {
   if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
   if (map.getZoom() < 14 || !conds.length) return;
   const mode = $("heat-mode") ? $("heat-mode").value : "conc";
-  let a = 0;
-  const srcXY = toXY(source.getLatLng());
+  const srcs = getSources(), selRate = srcs[selected].rate;
   const b = map.getBounds();
   const sw = toXY(b.getSouthWest()), ne = toXY(b.getNorthEast());
   const W = 64, H = Math.max(8, Math.round(W * (ne.y - sw.y) / (ne.x - sw.x)));
@@ -184,22 +245,21 @@ function drawHeat(sens, conds, cls, rate, thr) {
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d");
   const img = ctx.createImageData(W, H);
+  const lo = Math.log10(0.05), span = Math.log10(20) - lo;
   for (let j = 0; j < H; j++) {
     const y = ne.y - (j + 0.5) * (ne.y - sw.y) / H;
     for (let i = 0; i < W; i++) {
       const x = sw.x + (i + 0.5) * (ne.x - sw.x) / W;
-      let f = 0, r = 194, g = 65, bl = 12;
+      let a = 0, r = 194, g = 65, bl = 12;
       if (mode === "footprint") {
-        f = detectableFraction({ x, y }, sens, conds, cls, rate, thr);
+        // Where the selected source would be detected if it were placed here.
+        const f = detectableFraction({ x, y }, sens, conds, cls, selRate, thr);
         a = f < 0.02 ? 0 : 0.12 + 0.5 * f;
       } else {
-        // Time-averaged modelled methane enhancement (ppm) from the dragged source, over the wind rose.
+        // Time-averaged modelled enhancement (ppm) from all sources, over the wind rose.
         let m = 0;
-        for (const c of conds) {
-          const bb = (c.dir + 180) * D2R, dx = x - srcXY.x, dy = y - srcXY.y;
-          m += c.w * rate * plumeUnit(dx * Math.sin(bb) + dy * Math.cos(bb), -dx * Math.cos(bb) + dy * Math.sin(bb), c.u, cls);
-        }
-        const t = Math.min(1, Math.max(0, (Math.log10(Math.max(m, 1e-9)) - Math.log10(0.05)) / (Math.log10(20) - Math.log10(0.05))));
+        for (const c of conds) m += c.w * concAt({ x, y }, srcs, c, cls);
+        const t = Math.min(1, Math.max(0, (Math.log10(Math.max(m, 1e-9)) - lo) / span));
         a = t < 0.02 ? 0 : 0.2 + 0.55 * t;
         r = 255; g = Math.round(210 * (1 - t)); bl = 30;
       }
@@ -226,8 +286,10 @@ function windDirectionName(deg) {
 
 function update() {
   const dir = +$("wind-dir").value, speed = +$("wind-speed").value;
-  const rate = +$("rate").value, thr = +$("threshold").value, spread = +$("spread").value;
+  const thr = +$("threshold").value, spread = +$("spread").value;
   const cls = $("stability").value;
+  sources[selected].rate = +$("rate").value;
+  const rate = sources[selected].rate;
 
   $("wind-dir-value").textContent = `${dir}°`;
   document.querySelector(".compass-readout span").textContent = `Wind from the ${windDirectionName(dir)}`;
@@ -237,43 +299,50 @@ function update() {
   $("threshold-value").textContent = `${thr.toFixed(1)} ppm`;
   // The arrow shows where the wind blows TOWARD (downwind): from-direction + 180°.
   $("wind-arrow").style.transform = `rotate(${dir + 180}deg)`;
+  sources.forEach((s, i) => s.marker.setTooltipContent(`S${i + 1} · ${s.rate} kg/h`));
 
-  const src = toXY(source.getLatLng());
+  const srcs = getSources();
   const sens = sensors.map(s => toXY(s.getLatLng()));
   const { conds, calm } = buildConditions();
 
-  drawHeat(sens, conds, cls, rate, thr);
+  drawHeat(sens, conds, cls, thr);
   const legend = $("legend-heat");
   if (legend) legend.textContent = $("heat-mode") && $("heat-mode").value === "footprint"
-    ? "Share of time a source here would be detected"
+    ? "Share of time the selected source would be detected here"
     : "Modelled mean methane enhancement, 0.05–20 ppm (log scale)";
 
-  const frac = detectableFraction(src, sens, conds, cls, rate, thr);
-  const seeing = sens.filter(s => conds.some(c => unitMax(src, [s], c, cls) * rate >= thr)).length;
-  const r50 = minRate(src, sens, conds, cls, thr, 0.5);
-  const r90 = minRate(src, sens, conds, cls, thr, 0.9);
+  const site = siteFraction(srcs, sens, conds, cls, thr);
+  const alone = srcs.map(s => detectableFraction(s, sens, conds, cls, s.rate, thr));
+  const seeing = sens.filter(p => conds.some(c => concAt(p, srcs, c, cls) >= thr)).length;
+  const r50 = minRate(srcs[selected], sens, conds, cls, thr, 0.5);
+  const r90 = minRate(srcs[selected], sens, conds, cls, thr, 0.9);
   const fmt = r => (r === null ? "Not reached" : `${r < 10 ? r.toFixed(1) : Math.round(r)} kg/h`);
-  const source_ = windRose
+  const windText = windRose
     ? `Wind rose from ${windRose.n} hourly observations (reanalysis).`
     : `Manual wind: ${dir}° ±${spread}°, ${speed.toFixed(1)} m/s.`;
 
-  let note = "Sensors are downwind often enough for this source to show up.";
-  if (frac === 0) note = "At this rate, no sensor is downwind often enough to see this source. Move sensors, or raise the rate to check the minimum detectable rate.";
-  else if (frac < 0.5) note = "The source is visible only part of the time. Coverage depends on wind directions that put a sensor downwind.";
-  if (calm > 0.2) note += ` Calm winds (<${CALM} m/s) make up ${(calm * 100).toFixed(0)}% of the time and are counted as undetectable because the plume model is unreliable there.`;
+  let note = "Sensors are downwind of the sources often enough for them to show up.";
+  const missed = alone.map((f, i) => (f === 0 ? i + 1 : 0)).filter(Boolean);
+  if (site === 0) note = "At these rates, no sensor is downwind of any source often enough to see it. Move sensors or run the optimiser.";
+  else if (missed.length) note = `Source ${missed.join(", ")} is never detected on its own. Any signal comes only from the other sources' plumes.`;
+  else if (site < 0.5) note = "Emissions are visible only part of the time. Coverage depends on wind directions that put a sensor downwind.";
+  if (calm > 0.2) note += ` Calm winds (<${CALM} m/s) make up ${(calm * 100).toFixed(0)}% of the time and count as undetectable because the plume model is unreliable there.`;
+
+  const list = srcs.map((s, i) =>
+    `<li${i === selected ? ' class="sel"' : ""}>Source ${i + 1} · ${s.rate} kg/h: detectable on its own ${(alone[i] * 100).toFixed(0)}% of the time</li>`).join("");
 
   $("results").innerHTML = `
     <h3>Results</h3>
-    <div class="metric"><strong>Time the source is detectable</strong><span>${(frac * 100).toFixed(0)}%</span></div>
-    <div class="metric"><strong>Minimum detectable rate</strong>
+    <div class="metric"><strong>Time any emission is detectable</strong><span>${(site * 100).toFixed(0)}%</span></div>
+    <div class="metric"><strong>Minimum detectable rate, source ${selected + 1}</strong>
       <span>${fmt(r50)}</span><em class="sub">for ≥50% of the time; ${fmt(r90)} for ≥90%</em></div>
-    <div class="metric"><strong>Sensors that can see it</strong><span>${seeing} of ${sens.length}</span></div>
+    <div class="metric"><strong>Sensors that detect something</strong><span>${seeing} of ${sens.length}</span></div>
     <div class="metric"><strong>Calm-wind share</strong><span>${(calm * 100).toFixed(0)}%</span></div>
+    <ul class="srclist">${list}</ul>
     <p>${note}</p>
-    <p class="small">${source_} Gaussian plume, stability class ${cls}, ground-level source and receptors, flat terrain,
-    detection threshold ${thr.toFixed(1)} ppm above background. The map shows the share of time a source at each
-    point would be detectable at ${rate} kg/h. This is an indicative coverage model, not a pyELQ inversion, and is not
-    suitable for compliance reporting or operational decisions.</p>`;
+    <p class="small">${windText} Gaussian plume, stability class ${cls}, plumes from all sources added, ground-level sources and
+    receptors, flat terrain, detection threshold ${thr.toFixed(1)} ppm above background. Indicative coverage model, not a
+    pyELQ inversion, and not suitable for compliance reporting or operational decisions.</p>`;
 }
 
 ["wind-dir", "wind-speed", "spread"].forEach(id => $(id).addEventListener("input", () => {
@@ -298,7 +367,7 @@ function setSiteLocation(latitude, longitude, zoom = 17) {
   }
   // Move the source and sensors with the site so the layout is not left behind.
   const dLat = lat - origin.lat, dLng = lng - origin.lng;
-  [source, ...sensors].forEach(m => {
+  [...sources.map(x => x.marker), ...sensors].forEach(m => {
     const p = m.getLatLng();
     m.setLatLng([p.lat + dLat, p.lng + dLng]);
   });
@@ -468,38 +537,42 @@ const fromXY = p => ({ lat: origin.lat + p.y / 111132, lng: origin.lng + p.x / (
 
 function optimiseSensors() {
   const status = $("optimise-status");
-  const rate = +$("rate").value, thr = +$("threshold").value, cls = $("stability").value;
+  const thr = +$("threshold").value, cls = $("stability").value;
   const { conds } = buildConditions();
-  if (!conds.length || rate <= 0) {
-    status.textContent = "Set a source rate above 0 and a wind speed of at least 1 m/s first.";
+  const srcs = getSources();
+  if (!conds.length || srcs.every(s => s.rate <= 0)) {
+    status.textContent = "Set at least one source rate above 0 and a wind speed of at least 1 m/s first.";
     status.className = "location-status error";
     return;
   }
-  const src = toXY(source.getLatLng());
-  const before = detectableFraction(src, sensors.map(m => toXY(m.getLatLng())), conds, cls, rate, thr);
+  const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+  const score = sens => mean(srcs.map(s => detectableFraction(s, sens, conds, cls, s.rate, thr)));
+  const before = score(sensors.map(m => toXY(m.getLatLng())));
   const bnd = map.getBounds(), sw = toXY(bnd.getSouthWest()), ne = toXY(bnd.getNorthEast());
   const STEP = 20, RADIUS = 500, MIN_SOURCE = 25, MIN_SPACING = 30, target = 3 * thr;
   const cands = [];
   for (let x = sw.x; x <= ne.x; x += STEP) {
     for (let y = sw.y; y <= ne.y; y += STEP) {
-      const d = Math.hypot(x - src.x, y - src.y);
+      const d = Math.min(...srcs.map(s => Math.hypot(x - s.x, y - s.y)));
       if (d < MIN_SOURCE || d > RADIUS) continue;
-      cands.push({ x, y, d, v: conds.map(c => unitMax(src, [{ x, y }], c, cls) * rate) });
+      cands.push({ x, y, d, v: srcs.map(s => conds.map(c => unitMax(s, [{ x, y }], c, cls) * s.rate)) });
     }
   }
-  const best = conds.map(() => 0), chosen = [];
+  const best = srcs.map(() => conds.map(() => 0)), chosen = [];
   for (let n = 0; n < sensors.length; n++) {
     let top = null, topJ = -Infinity;
     for (const c of cands) {
       if (chosen.some(p => Math.hypot(p.x - c.x, p.y - c.y) < MIN_SPACING)) continue;
       let J = 0;
-      for (let i = 0; i < conds.length; i++) J += conds[i].w * Math.min(1, Math.max(best[i], c.v[i]) / target);
-      J -= 1e-4 * c.d / RADIUS; // tie-break: prefer sensors closer to the source
+      for (let j = 0; j < srcs.length; j++)
+        for (let i = 0; i < conds.length; i++)
+          J += conds[i].w * Math.min(1, Math.max(best[j][i], c.v[j][i]) / target) / srcs.length;
+      J -= 1e-4 * c.d / RADIUS; // tie-break: prefer positions closer to a source
       if (J > topJ) { topJ = J; top = c; }
     }
     if (!top) break;
     chosen.push(top);
-    top.v.forEach((v, i) => { best[i] = Math.max(best[i], v); });
+    top.v.forEach((row, j) => row.forEach((v, i) => { best[j][i] = Math.max(best[j][i], v); }));
   }
   if (!chosen.length) {
     status.textContent = "No valid positions found inside the visible map. Zoom out and try again.";
@@ -507,8 +580,8 @@ function optimiseSensors() {
     return;
   }
   chosen.forEach((p, i) => { const ll = fromXY(p); sensors[i].setLatLng([ll.lat, ll.lng]); });
-  const after = detectableFraction(src, sensors.map(m => toXY(m.getLatLng())), conds, cls, rate, thr);
-  status.textContent = `Placed ${chosen.length} sensors. Time the source is detectable: ${(before * 100).toFixed(0)}% → ${(after * 100).toFixed(0)}%. Optimised for the source pin only, within 500 m and the visible map.`;
+  const after = score(sensors.map(m => toXY(m.getLatLng())));
+  status.textContent = `Placed ${chosen.length} sensors. Average time each source is detectable on its own: ${(before * 100).toFixed(0)}% → ${(after * 100).toFixed(0)}%. Optimised for the source pins, within 500 m of a source and the visible map.`;
   status.className = "location-status success";
   update();
 }
