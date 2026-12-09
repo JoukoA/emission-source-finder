@@ -94,6 +94,20 @@
             Enter coordinates or use your browser location. The demonstration does not store your location.
           </p>
 
+          <h3>Historical wind data</h3>
+          <div class="control">
+            <label for="wind-start-date">Start date</label>
+            <input id="wind-start-date" type="date">
+          </div>
+          <div class="control">
+            <label for="wind-end-date">End date</label>
+            <input id="wind-end-date" type="date">
+          </div>
+          <button id="load-wind-data" class="button secondary full">Load historical wind data</button>
+          <p id="wind-data-status" class="location-status">
+            Loads publicly available historical hourly wind estimates for the selected coordinates. No API key or account is required.
+          </p>
+
           <h3>Scenario settings</h3>
 
           <div class="control">
