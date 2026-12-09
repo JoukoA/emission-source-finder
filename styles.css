@@ -106,3 +106,5 @@ input[type=number],input[type=date],select{width:100%;padding:9px 10px;border:1p
 .search-results button{display:block;width:100%;text-align:left;padding:10px 12px;border:0;background:none;font:14px var(--font);color:var(--ink);cursor:pointer}
 .search-results button:hover,.search-results button:focus-visible{background:var(--pale)}
 .search-results .muted{padding:10px 12px;font-size:13px;color:var(--muted)}
+.srclist{grid-column:1/-1;list-style:none;margin:0;padding:0;font-size:13px;color:var(--muted)}
+.srclist li{padding:3px 0}.srclist li.sel{color:var(--ink);font-weight:600}
