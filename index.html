@@ -34,6 +34,14 @@
 
   <section id="explorer" class="container workspace">
     <div class="map-col">
+      <div class="search" role="search">
+        <label for="place-search" class="sr">Search for a place or address</label>
+        <div class="search-row">
+          <input id="place-search" type="search" placeholder="Search a place, address or “lat, lng”" autocomplete="off">
+          <button id="search-btn" class="button secondary" type="button">Search</button>
+        </div>
+        <ul id="search-results" class="search-results"></ul>
+      </div>
       <div class="map-wrap">
         <div id="map" aria-label="Interactive map of the monitoring layout"></div>
         <div class="map-legend">
@@ -85,6 +93,8 @@
         <div class="control"><label>Sensors</label>
           <div class="pair"><button id="add-sensor" class="button secondary" type="button">Add sensor</button>
           <button id="remove-sensor" class="button secondary" type="button">Remove sensor</button></div></div>
+        <button id="optimise" class="button primary full" type="button">Optimise sensor placement</button>
+        <p id="optimise-status" class="location-status">Moves the sensors to where they best see the source pin under the current wind.</p>
         <p class="small">Drag the orange source pin and the numbered sensors on the map.</p>
       </details>
 
