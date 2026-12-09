@@ -39,7 +39,7 @@
         <div class="map-legend">
           <span><i class="dot source"></i>Hypothetical source</span>
           <span><i class="dot sensor"></i>Sensor</span>
-          <span><i class="dot area"></i>Share of time a source here is detectable</span>
+          <span><i class="dot area"></i><span id="legend-heat">Share of time a source here would be detected</span></span>
         </div>
       </div>
       <div id="results" class="results" aria-live="polite"><h3>Results</h3><p>Loading…</p></div>
@@ -73,6 +73,11 @@
 
       <details class="group" open>
         <summary>Source and detection</summary>
+        <div class="control"><label for="heat-mode">Map layer</label>
+          <select id="heat-mode">
+            <option value="footprint" selected>Source area the sensors can detect</option>
+            <option value="plume">Plume from the dragged source</option>
+          </select></div>
         <div class="control"><label for="rate">Source rate <b id="rate-value">35 kg/h</b></label>
           <input id="rate" type="range" min="0" max="200" step="1" value="35"></div>
         <div class="control"><label for="threshold">Detection threshold <b id="threshold-value">0.5 ppm</b></label>
