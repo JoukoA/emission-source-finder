@@ -1,133 +1,399 @@
-:root{
- --ink:#132420; --muted:#516259; --line:#dce6e1; --pale:#f4f8f6;
- --green:#0d6b4f; --green-dark:#094d39; --accent:#c2410c; --blue:#2563eb;
- --radius:16px; --shadow:0 12px 32px rgba(19,36,32,.08);
+// Methane Source Explorer — Gaussian plume coverage demonstration.
+// Simplified forward model only: steady-state, flat terrain, ground-level source.
+// It does NOT run pyELQ or any inversion, and is not suitable for compliance use.
+
+const DEFAULT_SITE = { lat: 60.17, lng: 24.94 };
+const SOURCE_HEIGHT = 2;      // m, release height
+const CALM = 1;               // m/s, below this the plume model is unreliable
+const PPM_PER_G_M3 = 1 / 0.000656; // methane at ~25 °C, 1 atm
+const D2R = Math.PI / 180;
+const $ = id => document.getElementById(id);
+
+// This script needs the matching index.html and styles.css. Fail with a clear message if they are out of sync.
+const REQUIRED_IDS = ["map", "add-sensor", "remove-sensor", "spread", "spread-value", "stability",
+  "threshold", "threshold-value", "wind-dir", "wind-speed", "rate", "results", "wind-arrow"];
+const missingIds = REQUIRED_IDS.filter(id => !$(id));
+if (missingIds.length) {
+  const box = $("map");
+  if (box) box.innerHTML = `<p style="padding:20px;font:15px sans-serif">This version of app.js needs the matching index.html and styles.css from the same release. Missing page elements: ${missingIds.join(", ")}.</p>`;
+  throw new Error("index.html does not match app.js. Missing ids: " + missingIds.join(", "));
 }
-*{box-sizing:border-box}
-html{scroll-behavior:smooth}
-body{margin:0;background:#fff;color:var(--ink);font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
-h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.15;margin:0 0 14px}
-h1{font-size:clamp(36px,5.4vw,58px);letter-spacing:-.03em}
-h2{font-size:clamp(26px,3vw,36px);letter-spacing:-.02em}
-h3{font-size:20px}
-p{margin:0 0 16px}
-a{color:var(--green)}
-.container{width:min(1180px,calc(100% - 40px));margin:0 auto}
-.eyebrow{font-size:13px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--green);margin:0 0 10px}
-.lede{font-size:clamp(17px,2vw,21px);color:var(--muted);max-width:760px}
-.small{font-size:13px;color:var(--muted)}
-.button{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;border:1px solid transparent;font-weight:650;text-decoration:none;transition:.18s;cursor:pointer}
-.button.primary{background:var(--green);color:#fff}
-.button.primary:hover{background:var(--green-dark)}
-.button.secondary{border-color:var(--line);color:var(--ink);background:#fff}
-.button.secondary:hover{border-color:var(--green);color:var(--green)}
-.button.full{width:100%}
-
-.site-header{position:sticky;top:0;z-index:1000;background:rgba(255,255,255,.92);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
-.header-inner{display:flex;align-items:center;justify-content:space-between;min-height:70px}
-.brand{font-family:Sora,sans-serif;font-weight:700;font-size:21px;color:var(--ink);text-decoration:none;letter-spacing:-.02em}
-nav{display:flex;gap:24px}
-nav a{color:var(--muted);text-decoration:none;font-weight:550;font-size:15px}
-nav a:hover{color:var(--green)}
-
-.hero{padding:88px 0 64px;background:radial-gradient(900px 420px at 82% -10%,rgba(13,107,79,.13),transparent),linear-gradient(180deg,#fff,var(--pale))}
-.hero-actions{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 14px}
-.demo-note{font-size:14px;color:var(--muted)}
-
-.intro{padding:76px 0;background:#fff}
-.intro-grid{display:grid;grid-template-columns:1.25fr .75fr;gap:48px;align-items:center}
-.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.stat{background:var(--pale);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
-.stat span{display:block;font-family:Sora,sans-serif;font-size:30px;font-weight:700;color:var(--green)}
-.stat p{margin:6px 0 0;font-size:14px;color:var(--muted)}
-
-.explorer{padding:72px 0;background:var(--pale);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
-.section-head{max-width:760px;margin-bottom:32px}
-.explorer-grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:20px}
-.panel{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow)}
-.controls h3,.results h3{margin-top:0}
-.control{margin-bottom:18px}
-.control label{display:block;font-size:14px;font-weight:650;margin-bottom:8px}
-input[type=range]{width:100%;accent-color:var(--green)}
-input[type=number],input[type=date]{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;color:var(--ink)}
-
-.location-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
-.location-actions .button{min-height:42px;padding:0 12px;font-size:14px}
-.location-status{font-size:13px;color:var(--muted);background:var(--pale);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 22px}
-.location-status.success{border-color:#9fd3bd;color:#0b5c43}
-.location-status.error{border-color:#f3b4a3;color:#a63a12}
-
-.compass{display:flex;align-items:center;gap:18px;margin-bottom:10px}
-.dial{position:relative;width:96px;height:96px;border-radius:50%;background:conic-gradient(from 0deg,#eef4f1 0 360deg);border:1px solid var(--line);flex:none}
-.dial span{position:absolute;font-size:10px;font-weight:750;color:var(--muted)}
-.north{top:5px;left:50%;transform:translateX(-50%)}
-.east{right:7px;top:50%;transform:translateY(-50%)}
-.south{bottom:5px;left:50%;transform:translateX(-50%)}
-.west{left:7px;top:50%;transform:translateY(-50%)}
-.arrow{position:absolute;inset:12px;color:var(--green);transition:transform .12s linear}
-.arrow svg{width:100%;height:100%}
-.compass-readout strong{display:block;font-family:Sora,sans-serif;font-size:22px}
-.compass-readout span{font-size:13px;color:var(--muted)}
-
-.map-wrap{position:relative}
-#map{height:660px;border-radius:var(--radius);border:1px solid var(--line);box-shadow:var(--shadow)}
-.map-legend{position:absolute;left:16px;bottom:16px;z-index:800;display:flex;flex-wrap:wrap;gap:14px;background:rgba(255,255,255,.94);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:12px;font-weight:600}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
-.dot.source{background:var(--accent)}
-.dot.sensor{background:var(--blue)}
-.dot.area{background:#fdba74}
-
-.results{min-height:300px}
-.metric{margin:14px 0;padding:14px;background:var(--pale);border:1px solid var(--line);border-radius:12px}
-.metric strong{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted)}
-.metric span{display:block;margin-top:4px;font-family:Sora,sans-serif;font-size:22px;font-weight:700}
-.results p:last-child{margin-bottom:0}
-
-.method{padding:80px 0}
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
-.card{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:24px}
-.card h3{font-size:18px}
-.card p{margin:0;color:var(--muted);font-size:15px}
-
-.limitations{padding:72px 0;background:var(--pale);border-top:1px solid var(--line)}
-.limit-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
-.limit-grid h3{font-size:17px}
-.limit-grid p{font-size:14px;color:var(--muted)}
-
-.cta{padding:80px 0;background:linear-gradient(120deg,var(--green-dark),var(--green));color:#fff}
-.cta h2{color:#fff}
-.cta p{color:rgba(255,255,255,.84);max-width:640px}
-.cta-inner{display:flex;align-items:center;justify-content:space-between;gap:32px}
-.cta .button.primary{background:#fff;color:var(--green-dark)}
-.cta .button.primary:hover{filter:brightness(.95)}
-
-.site-footer{padding:28px 0;border-top:1px solid var(--line);background:#fff}
-.footer-inner{display:flex;justify-content:space-between;gap:16px;font-size:14px;color:var(--muted)}
-
-@media(max-width:1000px){
- .intro-grid,.explorer-grid{grid-template-columns:1fr}
- .cards,.limit-grid{grid-template-columns:1fr 1fr}
- .cta-inner{flex-direction:column;align-items:flex-start}
- nav{display:none}
- #map{height:520px}
-}
-@media(max-width:620px){
- .cards,.limit-grid,.stat-grid{grid-template-columns:1fr}
- .hero{padding:64px 0 48px}
- .compass{justify-content:center}
- #map{height:450px}
- .footer-inner{flex-direction:column}
+if (typeof L === "undefined") {
+  $("map").innerHTML = '<p style="padding:20px;font:15px sans-serif">Leaflet failed to load. If you added integrity hashes to the Leaflet tags, check that they match the Leaflet 1.9.4 download page.</p>';
+  throw new Error("Leaflet not loaded");
 }
 
-.source-marker{background:transparent;border:0}
-.source-pin{width:38px;height:48px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.28));cursor:grab;pointer-events:auto}
-.source-pin:active{cursor:grabbing}
-.source-pin svg{width:100%;height:100%;display:block}
-.source-tooltip{background:#c2410c;border:0;color:#fff;font-weight:650;font-size:12px;padding:5px 9px;border-radius:7px;box-shadow:none}
-.source-tooltip::before{border-top-color:#c2410c}
+// ---------- Map ----------
+const map = L.map("map").setView([DEFAULT_SITE.lat, DEFAULT_SITE.lng], 16);
+const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+});
+const satellite = L.tileLayer(
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+  { maxZoom: 19, attribution: "Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community" }
+);
+satellite.addTo(map);
+L.control.layers({ "Satellite imagery": satellite, "OpenStreetMap": osm }, null, { position: "topright", collapsed: false }).addTo(map);
+L.control.scale({ imperial: false }).addTo(map);
 
-.sensor-marker{background:transparent;border:0}
-.sensor-pin{width:26px;height:26px;border-radius:50%;background:var(--blue);color:#fff;border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;cursor:grab}
-select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;color:var(--ink);background:#fff}
-.metric .sub{display:block;margin-top:2px;font-size:12px;font-style:normal;color:var(--muted)}
-.dot.area{background:rgba(194,65,12,.55)}
+const sourceIcon = L.divIcon({
+  className: "source-marker",
+  html: `<div class="source-pin" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c-4.4 0-8 3.6-8 8 0 5.7 7.1 11.4 7.4 11.7.2.2.4.3.6.3s.4-.1.6-.3C12.9 21.4 20 15.7 20 10c0-4.4-3.6-8-8-8z" fill="#c2410c"/><circle cx="12" cy="10" r="3.2" fill="#fff"/></svg></div>`,
+  iconSize: [38, 48], iconAnchor: [19, 46]
+});
+const source = L.marker([DEFAULT_SITE.lat, DEFAULT_SITE.lng], {
+  draggable: true, autoPan: true, keyboard: false, icon: sourceIcon, zIndexOffset: 1000,
+  title: "Hypothetical methane source", alt: "Draggable hypothetical methane source marker"
+}).addTo(map);
+source.bindTooltip("Drag me: hypothetical source", { permanent: true, direction: "top", offset: [0, -48], className: "source-tooltip" });
+source.on("dragstart", () => source.closeTooltip());
+source.on("dragend", () => source.openTooltip());
+
+const sensors = [];
+function addSensor(latlng) {
+  const n = sensors.length + 1;
+  const m = L.marker(latlng, {
+    draggable: true, title: `Monitoring sensor ${n}`,
+    icon: L.divIcon({ className: "sensor-marker", html: `<div class="sensor-pin">${n}</div>`, iconSize: [26, 26], iconAnchor: [13, 13] })
+  }).addTo(map);
+  m.on("drag", schedule);
+  m.on("dragend", schedule);
+  sensors.push(m);
+}
+[[0.0018, -0.0022], [-0.0012, 0.0025], [-0.0025, -0.0015], [0.0008, 0.0018]]
+  .forEach(([a, b]) => addSensor([DEFAULT_SITE.lat + a, DEFAULT_SITE.lng + b]));
+source.on("drag", schedule);
+source.on("dragend", schedule);
+
+$("add-sensor").addEventListener("click", () => {
+  if (sensors.length >= 8) return;
+  const c = map.getCenter();
+  addSensor([c.lat + (Math.random() - 0.5) * 0.003, c.lng + (Math.random() - 0.5) * 0.004]);
+  schedule();
+});
+$("remove-sensor").addEventListener("click", () => {
+  if (sensors.length <= 1) return;
+  map.removeLayer(sensors.pop());
+  schedule();
+});
+
+// ---------- Local coordinates (metres east/north of the site origin) ----------
+let origin = { ...DEFAULT_SITE };
+const toXY = ll => ({
+  x: (ll.lng - origin.lng) * 111320 * Math.cos(origin.lat * D2R),
+  y: (ll.lat - origin.lat) * 111132
+});
+
+// ---------- Gaussian plume (Briggs rural dispersion, stability classes A–F) ----------
+const SIGMA = {
+  A: { y: 0.22, z: x => 0.20 * x },
+  B: { y: 0.16, z: x => 0.12 * x },
+  C: { y: 0.11, z: x => 0.08 * x / Math.sqrt(1 + 0.0002 * x) },
+  D: { y: 0.08, z: x => 0.06 * x / Math.sqrt(1 + 0.0015 * x) },
+  E: { y: 0.06, z: x => 0.03 * x / (1 + 0.0003 * x) },
+  F: { y: 0.04, z: x => 0.016 * x / (1 + 0.0003 * x) }
+};
+
+// Concentration enhancement in ppm at a ground-level receptor per 1 kg/h released.
+// x = distance along the wind (m, downwind positive), y = crosswind offset (m).
+function plumeUnit(x, y, u, cls) {
+  if (x <= 0) return 0;               // receptor is upwind of the source
+  x = Math.max(x, 10);
+  const s = SIGMA[cls];
+  const sy = s.y * x / Math.sqrt(1 + 1e-4 * x);
+  const sz = Math.max(s.z(x), 0.5);
+  const h = SOURCE_HEIGHT;
+  const cGm3 = (1000 / 3600) / (2 * Math.PI * u * sy * sz) *
+    Math.exp(-y * y / (2 * sy * sy)) * (1 + Math.exp(-2 * h * h / (sz * sz)));
+  return cGm3 * PPM_PER_G_M3;
+}
+
+// ---------- Wind conditions ----------
+// windRose: null (manual wind) or { sectors: [{w, u}] x16, calm, n } built from loaded data.
+let windRose = null;
+
+// Returns { conds: [{w, dir, u}], calm } where w sums to (1 - calm).
+// dir is the meteorological direction the wind blows FROM.
+function buildConditions() {
+  const conds = [];
+  let calm = 0;
+  if (windRose) {
+    calm = windRose.calm;
+    windRose.sectors.forEach((s, k) => {
+      if (s.w <= 0) return;
+      [-6, 0, 6].forEach(off => conds.push({ w: s.w / 3, dir: k * 22.5 + off, u: s.u }));
+    });
+  } else {
+    const dir0 = +$("wind-dir").value, u = +$("wind-speed").value, spread = +$("spread").value;
+    if (u < CALM) return { conds, calm: 1 };
+    const zs = spread === 0 ? [0] : [-1.5, -1, -0.5, 0, 0.5, 1, 1.5];
+    const ws = zs.map(z => Math.exp(-z * z / 2));
+    const total = ws.reduce((a, b) => a + b, 0);
+    zs.forEach((z, i) => conds.push({ w: ws[i] / total, dir: dir0 + z * spread, u }));
+  }
+  return { conds, calm };
+}
+
+// Best (highest) ppm per kg/h seen by any sensor for one wind condition.
+function unitMax(src, sens, c, cls) {
+  const b = (c.dir + 180) * D2R, ux = Math.sin(b), uy = Math.cos(b);
+  let best = 0;
+  for (let i = 0; i < sens.length; i++) {
+    const dx = sens[i].x - src.x, dy = sens[i].y - src.y;
+    const v = plumeUnit(dx * ux + dy * uy, -dx * uy + dy * ux, c.u, cls);
+    if (v > best) best = v;
+  }
+  return best;
+}
+
+function detectableFraction(src, sens, conds, cls, rate, thr) {
+  let f = 0;
+  for (let i = 0; i < conds.length; i++) {
+    if (unitMax(src, sens, conds[i], cls) * rate >= thr) f += conds[i].w;
+  }
+  return f;
+}
+
+// Smallest rate (kg/h) detectable for at least `share` of ALL time (calm time counts as missed).
+function minRate(src, sens, conds, cls, thr, share) {
+  const req = conds.map(c => {
+    const v = unitMax(src, sens, c, cls);
+    return { w: c.w, q: v > 0 ? thr / v : Infinity };
+  }).sort((a, b) => a.q - b.q);
+  let cum = 0;
+  for (const r of req) {
+    cum += r.w;
+    if (cum >= share - 1e-9) return Number.isFinite(r.q) ? r.q : null;
+  }
+  return null;
+}
+
+// ---------- Heat map overlay ----------
+let heatLayer = null;
+function drawHeat(sens, conds, cls, rate, thr) {
+  if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
+  if (map.getZoom() < 14 || !conds.length) return;
+  const b = map.getBounds();
+  const sw = toXY(b.getSouthWest()), ne = toXY(b.getNorthEast());
+  const W = 64, H = Math.max(8, Math.round(W * (ne.y - sw.y) / (ne.x - sw.x)));
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  const img = ctx.createImageData(W, H);
+  for (let j = 0; j < H; j++) {
+    const y = ne.y - (j + 0.5) * (ne.y - sw.y) / H;
+    for (let i = 0; i < W; i++) {
+      const x = sw.x + (i + 0.5) * (ne.x - sw.x) / W;
+      const f = detectableFraction({ x, y }, sens, conds, cls, rate, thr);
+      const k = (j * W + i) * 4;
+      img.data[k] = 194; img.data[k + 1] = 65; img.data[k + 2] = 12;
+      img.data[k + 3] = f < 0.02 ? 0 : Math.round(255 * (0.12 + 0.5 * f));
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  heatLayer = L.imageOverlay(canvas.toDataURL(), b, { opacity: 1, interactive: false, zIndex: 400 }).addTo(map);
+}
+
+// ---------- Update cycle ----------
+let queued = false;
+function schedule() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => { queued = false; update(); });
+}
+
+function windDirectionName(deg) {
+  return ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(deg / 45) % 8];
+}
+
+function update() {
+  const dir = +$("wind-dir").value, speed = +$("wind-speed").value;
+  const rate = +$("rate").value, thr = +$("threshold").value, spread = +$("spread").value;
+  const cls = $("stability").value;
+
+  $("wind-dir-value").textContent = `${dir}°`;
+  document.querySelector(".compass-readout span").textContent = `Wind from the ${windDirectionName(dir)}`;
+  $("wind-speed-value").textContent = `${speed.toFixed(1)} m/s`;
+  $("rate-value").textContent = `${rate} kg/h`;
+  $("spread-value").textContent = `±${spread}°`;
+  $("threshold-value").textContent = `${thr.toFixed(1)} ppm`;
+  // The arrow shows where the wind blows TOWARD (downwind): from-direction + 180°.
+  $("wind-arrow").style.transform = `rotate(${dir + 180}deg)`;
+
+  const src = toXY(source.getLatLng());
+  const sens = sensors.map(s => toXY(s.getLatLng()));
+  const { conds, calm } = buildConditions();
+
+  drawHeat(sens, conds, cls, rate, thr);
+
+  const frac = detectableFraction(src, sens, conds, cls, rate, thr);
+  const seeing = sens.filter(s => conds.some(c => unitMax(src, [s], c, cls) * rate >= thr)).length;
+  const r50 = minRate(src, sens, conds, cls, thr, 0.5);
+  const r90 = minRate(src, sens, conds, cls, thr, 0.9);
+  const fmt = r => (r === null ? "Not reached" : `${r < 10 ? r.toFixed(1) : Math.round(r)} kg/h`);
+  const source_ = windRose
+    ? `Wind rose from ${windRose.n} hourly observations (reanalysis).`
+    : `Manual wind: ${dir}° ±${spread}°, ${speed.toFixed(1)} m/s.`;
+
+  let note = "Sensors are downwind often enough for this source to show up.";
+  if (frac === 0) note = "At this rate, no sensor is downwind often enough to see this source. Move sensors, or raise the rate to check the minimum detectable rate.";
+  else if (frac < 0.5) note = "The source is visible only part of the time. Coverage depends on wind directions that put a sensor downwind.";
+  if (calm > 0.2) note += ` Calm winds (<${CALM} m/s) make up ${(calm * 100).toFixed(0)}% of the time and are counted as undetectable because the plume model is unreliable there.`;
+
+  $("results").innerHTML = `
+    <h3>Results</h3>
+    <div class="metric"><strong>Time the source is detectable</strong><span>${(frac * 100).toFixed(0)}%</span></div>
+    <div class="metric"><strong>Minimum detectable rate</strong>
+      <span>${fmt(r50)}</span><em class="sub">for ≥50% of the time; ${fmt(r90)} for ≥90%</em></div>
+    <div class="metric"><strong>Sensors that can see it</strong><span>${seeing} of ${sens.length}</span></div>
+    <div class="metric"><strong>Calm-wind share</strong><span>${(calm * 100).toFixed(0)}%</span></div>
+    <p>${note}</p>
+    <p class="small">${source_} Gaussian plume, stability class ${cls}, ground-level source and receptors, flat terrain,
+    detection threshold ${thr.toFixed(1)} ppm above background. The map shows the share of time a source at each
+    point would be detectable at ${rate} kg/h. This is an indicative coverage model, not a pyELQ inversion, and is not
+    suitable for compliance reporting or operational decisions.</p>`;
+}
+
+["wind-dir", "wind-speed", "spread"].forEach(id => $(id).addEventListener("input", () => {
+  if (windRose) {
+    windRose = null;
+    $("wind-data-status").textContent = "Manual wind settings are in use. Loaded wind data was cleared.";
+    $("wind-data-status").className = "location-status";
+  }
+  schedule();
+}));
+["rate", "threshold", "stability"].forEach(id => $(id).addEventListener("input", schedule));
+map.on("moveend", schedule);
+
+// ---------- Site location ----------
+function setSiteLocation(latitude, longitude, zoom = 17) {
+  const lat = Number(latitude), lng = Number(longitude);
+  const status = $("location-status");
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    status.textContent = "Enter a latitude between -90 and 90 and a longitude between -180 and 180.";
+    status.className = "location-status error";
+    return;
+  }
+  // Move the source and sensors with the site so the layout is not left behind.
+  const dLat = lat - origin.lat, dLng = lng - origin.lng;
+  [source, ...sensors].forEach(m => {
+    const p = m.getLatLng();
+    m.setLatLng([p.lat + dLat, p.lng + dLng]);
+  });
+  origin = { lat, lng };
+  map.setView([lat, lng], zoom);
+  status.textContent = "Site location updated. The source and sensors moved with it.";
+  status.className = "location-status success";
+  schedule();
+}
+
+$("set-location").addEventListener("click", () => setSiteLocation($("latitude").value, $("longitude").value));
+[$("latitude"), $("longitude")].forEach(i => i.addEventListener("keydown", e => {
+  if (e.key === "Enter") setSiteLocation($("latitude").value, $("longitude").value);
+}));
+
+$("use-my-location").addEventListener("click", () => {
+  const status = $("location-status");
+  if (!navigator.geolocation) {
+    status.textContent = "Your browser does not support location detection.";
+    status.className = "location-status error";
+    return;
+  }
+  status.textContent = "Detecting your approximate location…";
+  status.className = "location-status";
+  navigator.geolocation.getCurrentPosition(
+    p => {
+      $("latitude").value = p.coords.latitude.toFixed(6);
+      $("longitude").value = p.coords.longitude.toFixed(6);
+      setSiteLocation(p.coords.latitude, p.coords.longitude);
+    },
+    () => {
+      status.textContent = "Location permission was denied or unavailable. Enter coordinates manually instead.";
+      status.className = "location-status error";
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+  );
+});
+
+// ---------- Historical wind -> wind rose ----------
+const iso = d => d.toISOString().slice(0, 10);
+(function setDefaultDates() {
+  const end = new Date(); end.setDate(end.getDate() - 6);
+  const start = new Date(end); start.setDate(start.getDate() - 6);
+  $("wind-start-date").value = iso(start);
+  $("wind-end-date").value = iso(end);
+})();
+
+function buildWindRose(records) {
+  const sec = Array.from({ length: 16 }, () => ({ n: 0, sum: 0 }));
+  let calm = 0, total = 0;
+  records.forEach(r => {
+    if (r.dir == null || r.speed == null) return;
+    total++;
+    if (r.speed < CALM) { calm++; return; }
+    const k = Math.round(r.dir / 22.5) % 16;
+    sec[k].n++; sec[k].sum += r.speed;
+  });
+  if (!total) return null;
+  return {
+    sectors: sec.map(s => ({ w: s.n / total, u: s.n ? s.sum / s.n : 0 })),
+    calm: calm / total, n: total
+  };
+}
+
+$("load-wind-data").addEventListener("click", async () => {
+  const status = $("wind-data-status");
+  const lat = Number($("latitude").value), lng = Number($("longitude").value);
+  const start = $("wind-start-date").value, end = $("wind-end-date").value;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    status.textContent = "Set a valid site location before loading wind data.";
+    status.className = "location-status error";
+    return;
+  }
+  if (!start || !end || start > end) {
+    status.textContent = "Choose a valid historical date range.";
+    status.className = "location-status error";
+    return;
+  }
+  status.textContent = "Loading historical wind data…";
+  status.className = "location-status";
+
+  const url = new URL("https://archive-api.open-meteo.com/v1/archive");
+  url.searchParams.set("latitude", lat);
+  url.searchParams.set("longitude", lng);
+  url.searchParams.set("start_date", start);
+  url.searchParams.set("end_date", end);
+  url.searchParams.set("hourly", "wind_speed_10m,wind_direction_10m");
+  url.searchParams.set("wind_speed_unit", "ms");
+  url.searchParams.set("timezone", "auto");
+
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("request failed");
+    const d = await res.json();
+    const t = d.hourly?.time || [], sp = d.hourly?.wind_speed_10m || [], di = d.hourly?.wind_direction_10m || [];
+    const rose = buildWindRose(t.map((_, i) => ({ speed: sp[i], dir: di[i] })));
+    if (!rose) {
+      status.textContent = "No usable wind observations were returned for this period.";
+      status.className = "location-status error";
+      return;
+    }
+    windRose = rose;
+    // Show the dominant sector in the manual controls (does not clear the rose).
+    const top = rose.sectors.reduce((a, s, k) => (s.w > rose.sectors[a].w ? k : a), 0);
+    $("wind-dir").value = Math.round(top * 22.5) % 360;
+    $("wind-speed").value = Math.min(10, Math.max(0.3, rose.sectors[top].u || 1)).toFixed(1);
+    status.innerHTML = `<strong>Wind rose built</strong><br>${rose.n} hourly values (gridded reanalysis, not on-site measurements).<br>
+      Most frequent direction: ${windDirectionName(top * 22.5)} (${(rose.sectors[top].w * 100).toFixed(0)}% of hours).<br>
+      Calm hours (<${CALM} m/s): ${(rose.calm * 100).toFixed(0)}%.<br>Moving the wind sliders switches back to manual wind.`;
+    status.className = "location-status success";
+    schedule();
+  } catch (e) {
+    status.textContent = "Could not load historical wind data. Check the date range and try again.";
+    status.className = "location-status error";
+  }
+});
+
+$("year").textContent = new Date().getFullYear();
+update();
