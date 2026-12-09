@@ -174,7 +174,8 @@ let heatLayer = null;
 function drawHeat(sens, conds, cls, rate, thr) {
   if (heatLayer) { map.removeLayer(heatLayer); heatLayer = null; }
   if (map.getZoom() < 14 || !conds.length) return;
-  const mode = $("heat-mode") ? $("heat-mode").value : "footprint";
+  const mode = $("heat-mode") ? $("heat-mode").value : "conc";
+  let a = 0;
   const srcXY = toXY(source.getLatLng());
   const b = map.getBounds();
   const sw = toXY(b.getSouthWest()), ne = toXY(b.getNorthEast());
@@ -187,19 +188,24 @@ function drawHeat(sens, conds, cls, rate, thr) {
     const y = ne.y - (j + 0.5) * (ne.y - sw.y) / H;
     for (let i = 0; i < W; i++) {
       const x = sw.x + (i + 0.5) * (ne.x - sw.x) / W;
-      let f = 0;
-      if (mode === "plume") {
-        // Receptor view: where the plume of the dragged source would exceed the threshold.
+      let f = 0, r = 194, g = 65, bl = 12;
+      if (mode === "footprint") {
+        f = detectableFraction({ x, y }, sens, conds, cls, rate, thr);
+        a = f < 0.02 ? 0 : 0.12 + 0.5 * f;
+      } else {
+        // Time-averaged modelled methane enhancement (ppm) from the dragged source, over the wind rose.
+        let m = 0;
         for (const c of conds) {
           const bb = (c.dir + 180) * D2R, dx = x - srcXY.x, dy = y - srcXY.y;
-          if (plumeUnit(dx * Math.sin(bb) + dy * Math.cos(bb), -dx * Math.cos(bb) + dy * Math.sin(bb), c.u, cls) * rate >= thr) f += c.w;
+          m += c.w * rate * plumeUnit(dx * Math.sin(bb) + dy * Math.cos(bb), -dx * Math.cos(bb) + dy * Math.sin(bb), c.u, cls);
         }
-      } else {
-        f = detectableFraction({ x, y }, sens, conds, cls, rate, thr);
+        const t = Math.min(1, Math.max(0, (Math.log10(Math.max(m, 1e-9)) - Math.log10(0.05)) / (Math.log10(20) - Math.log10(0.05))));
+        a = t < 0.02 ? 0 : 0.2 + 0.55 * t;
+        r = 255; g = Math.round(210 * (1 - t)); bl = 30;
       }
       const k = (j * W + i) * 4;
-      img.data[k] = 194; img.data[k + 1] = 65; img.data[k + 2] = 12;
-      img.data[k + 3] = f < 0.02 ? 0 : Math.round(255 * (0.12 + 0.5 * f));
+      img.data[k] = r; img.data[k + 1] = g; img.data[k + 2] = bl;
+      img.data[k + 3] = Math.round(255 * a);
     }
   }
   ctx.putImageData(img, 0, 0);
@@ -238,9 +244,9 @@ function update() {
 
   drawHeat(sens, conds, cls, rate, thr);
   const legend = $("legend-heat");
-  if (legend) legend.textContent = $("heat-mode") && $("heat-mode").value === "plume"
-    ? "Share of time the plume exceeds the threshold"
-    : "Share of time a source here would be detected";
+  if (legend) legend.textContent = $("heat-mode") && $("heat-mode").value === "footprint"
+    ? "Share of time a source here would be detected"
+    : "Modelled mean methane enhancement, 0.05–20 ppm (log scale)";
 
   const frac = detectableFraction(src, sens, conds, cls, rate, thr);
   const seeing = sens.filter(s => conds.some(c => unitMax(src, [s], c, cls) * rate >= thr)).length;
