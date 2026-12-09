@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Methane Source Explorer | Aroheina.Online</title>
+<meta name="description" content="Explore how sensor placement and wind conditions affect whether a methane source can be detected. A simplified plume-model demonstration.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<a class="skip" href="#explorer">Skip to the tool</a>
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="https://aroheina.online/">Aroheina.Online</a>
+    <nav aria-label="Main">
+      <a href="https://aroheina.online/posts/">Posts</a>
+      <a href="https://aroheina.online/topics/">Topics</a>
+      <a href="https://aroheina.online/book/">Methane guide</a>
+      <a href="https://aroheina.online/tools/" aria-current="page">Tools</a>
+      <a href="https://aroheina.online/about/">About</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="container title-block">
+    <h1>Methane Source Explorer</h1>
+    <p class="lede">Place a hypothetical methane source and fixed sensors on a site, set the wind, and see how often the source would be detectable. The orange map layer shows the share of time a source at each point would show up on at least one sensor.</p>
+  </section>
+
+  <section id="explorer" class="container workspace">
+    <div class="map-col">
+      <div class="map-wrap">
+        <div id="map" aria-label="Interactive map of the monitoring layout"></div>
+        <div class="map-legend">
+          <span><i class="dot source"></i>Hypothetical source</span>
+          <span><i class="dot sensor"></i>Sensor</span>
+          <span><i class="dot area"></i>Share of time a source here is detectable</span>
+        </div>
+      </div>
+      <div id="results" class="results" aria-live="polite"><h3>Results</h3><p>Loading…</p></div>
+    </div>
+
+    <aside class="sidebar" aria-label="Scenario settings">
+      <details class="group" open>
+        <summary>Wind</summary>
+        <div class="compass">
+          <div class="dial">
+            <span class="north">N</span><span class="east">E</span><span class="south">S</span><span class="west">W</span>
+            <div class="arrow" id="wind-arrow">
+              <svg viewBox="0 0 100 100" aria-hidden="true"><line x1="50" y1="82" x2="50" y2="22" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><polygon points="50,6 68,34 32,34" fill="currentColor"/></svg>
+            </div>
+          </div>
+          <div class="compass-readout"><strong id="wind-dir-value">270°</strong><span>Wind from the west</span></div>
+        </div>
+        <div class="control"><label for="wind-dir">Direction the wind comes from</label>
+          <input id="wind-dir" type="range" min="0" max="359" value="270"></div>
+        <div class="control"><label for="wind-speed">Wind speed <b id="wind-speed-value">3.0 m/s</b></label>
+          <input id="wind-speed" type="range" min="0.3" max="10" step="0.1" value="3"></div>
+        <div class="control"><label for="spread">Direction variability <b id="spread-value">±20°</b></label>
+          <input id="spread" type="range" min="0" max="60" step="5" value="20"></div>
+        <div class="control"><label for="stability">Atmospheric stability</label>
+          <select id="stability">
+            <option value="A">A – very unstable</option><option value="B">B – unstable</option>
+            <option value="C">C – slightly unstable</option><option value="D" selected>D – neutral</option>
+            <option value="E">E – slightly stable</option><option value="F">F – stable</option>
+          </select></div>
+      </details>
+
+      <details class="group" open>
+        <summary>Source and detection</summary>
+        <div class="control"><label for="rate">Source rate <b id="rate-value">35 kg/h</b></label>
+          <input id="rate" type="range" min="0" max="200" step="1" value="35"></div>
+        <div class="control"><label for="threshold">Detection threshold <b id="threshold-value">0.5 ppm</b></label>
+          <input id="threshold" type="range" min="0.1" max="5" step="0.1" value="0.5"></div>
+        <div class="control"><label>Sensors</label>
+          <div class="pair"><button id="add-sensor" class="button secondary" type="button">Add sensor</button>
+          <button id="remove-sensor" class="button secondary" type="button">Remove sensor</button></div></div>
+        <p class="small">Drag the orange source pin and the numbered sensors on the map.</p>
+      </details>
+
+      <details class="group">
+        <summary>Site location</summary>
+        <div class="pair">
+          <div class="control"><label for="latitude">Latitude</label><input id="latitude" type="number" step="0.000001" min="-90" max="90" value="60.170000"></div>
+          <div class="control"><label for="longitude">Longitude</label><input id="longitude" type="number" step="0.000001" min="-180" max="180" value="24.940000"></div>
+        </div>
+        <div class="pair">
+          <button id="set-location" class="button secondary" type="button">Set location</button>
+          <button id="use-my-location" class="button secondary" type="button">Use my location</button>
+        </div>
+        <p id="location-status" class="location-status">Enter coordinates or use your browser location. This page does not store them, but the map and wind-data providers receive the area and coordinates you request.</p>
+      </details>
+
+      <details class="group">
+        <summary>Historical wind data</summary>
+        <div class="pair">
+          <div class="control"><label for="wind-start-date">Start</label><input id="wind-start-date" type="date"></div>
+          <div class="control"><label for="wind-end-date">End</label><input id="wind-end-date" type="date"></div>
+        </div>
+        <button id="load-wind-data" class="button secondary full" type="button">Build wind rose</button>
+        <p id="wind-data-status" class="location-status">Loads hourly wind from Open-Meteo reanalysis (gridded, roughly 10 km, not on-site measurements) and builds a wind rose.</p>
+      </details>
+    </aside>
+  </section>
+
+  <section class="container notes">
+    <div>
+      <h2>How it works</h2>
+      <p>For each wind direction in the rose, a Gaussian plume model predicts the methane enhancement each sensor would see from a source at a given point. If any sensor exceeds the detection threshold, that wind condition counts as detected. The map shows the share of time this happens.</p>
+      <p>Where no sensor is ever downwind, a source cannot be seen, however large it is. That is one reason sensor layout matters. For real localisation and quantification from measured data, see <a href="https://github.com/sede-open/pyELQ">pyELQ</a>.</p>
+    </div>
+    <div>
+      <h2>Limitations</h2>
+      <p>This is a simplified synthetic demonstration: steady-state plume, flat terrain, ground-level source, and 10 m reanalysis wind. It does not model buildings, tanks or very low winds, and it does not run a pyELQ inversion. It is not suitable for compliance reporting or operational decisions.</p>
+      <p>Marker positions stay in your browser. Map tiles and optional wind data are requested from OpenStreetMap, Esri and Open-Meteo, which receive the area and coordinates involved.</p>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container">
+    <p>© <span id="year"></span> Jouko Aroheinä. Methane Source Explorer is a synthetic demonstration tool.</p>
+    <p><a href="https://aroheina.online/privacy/">Privacy</a> · <a href="https://aroheina.online/">Aroheina.Online</a></p>
+  </div>
+</footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
