@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Methane Source Explorer | Aroheina</title>
-<meta name="description" content="Explore how methane sensor placement, wind conditions, and monitoring duration can affect emission-source detectability and localization. A synthetic-data demonstration.">
+<meta name="description" content="Explore how methane sensor placement, wind conditions, and monitoring duration can affect emission-source detectability. A synthetic-data demonstration.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Sora:wght@600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -32,13 +32,13 @@
       <h1>Methane Source Explorer</h1>
       <p class="lede">
         Explore how sensor placement, wind conditions, and monitoring duration can affect the potential
-        detectability and localization of methane emissions at an industrial site.
+        detectability of methane emissions at an industrial site.
       </p>
       <div class="hero-actions">
         <a class="button primary" href="#explorer">Try the demonstration</a>
         <a class="button secondary" href="#how-it-works">How it works</a>
       </div>
-      <p class="demo-note">Synthetic demonstration. No measurement files or personal site data are uploaded.</p>
+      <p class="demo-note">Synthetic demonstration using a simplified plume model. No measurement files are uploaded.</p>
     </div>
   </section>
 
@@ -56,10 +56,10 @@
         </p>
       </div>
       <div class="stat-grid">
-        <div class="stat"><span>GPS</span><p>Set or detect a site location</p></div>
+        <div class="stat"><span>16</span><p>Wind sectors in the wind rose</p></div>
         <div class="stat"><span>2</span><p>Map background options</p></div>
-        <div class="stat"><span>4</span><p>Adjustable monitoring sensors</p></div>
-        <div class="stat"><span>0</span><p>Files uploaded</p></div>
+        <div class="stat"><span>1–8</span><p>Adjustable monitoring sensors</p></div>
+        <div class="stat"><span>6</span><p>Atmospheric stability classes</p></div>
       </div>
     </div>
   </section>
@@ -68,7 +68,7 @@
     <div class="container">
       <div class="section-head">
         <h2>Interactive demonstration</h2>
-        <p>Set the site location, drag the source and sensors, rotate the wind arrow, and run the analysis.</p>
+        <p>Set the site location, drag the source and sensors, adjust the wind, and watch the detectability map update.</p>
       </div>
 
       <div class="explorer-grid">
@@ -91,7 +91,7 @@
           </div>
 
           <p id="location-status" class="location-status">
-            Enter coordinates or use your browser location. The demonstration does not store your location.
+            Enter coordinates or use your browser location. This page does not store it, but the map and wind-data providers receive the area and coordinates you request.
           </p>
 
           <h3>Historical wind data</h3>
@@ -105,7 +105,7 @@
           </div>
           <button id="load-wind-data" class="button secondary full">Load historical wind data</button>
           <p id="wind-data-status" class="location-status">
-            Loads publicly available historical hourly wind estimates for the selected coordinates. No API key or account is required.
+            Loads hourly wind from Open-Meteo reanalysis (gridded, roughly 10 km resolution, not on-site measurements) and builds a wind rose. No API key is required.
           </p>
 
           <h3>Scenario settings</h3>
@@ -139,8 +139,22 @@
           </div>
 
           <div class="control">
-            <label for="hours">Monitoring period: <span id="hours-value">24 hours</span></label>
-            <input id="hours" type="range" min="1" max="168" value="24">
+            <label for="spread">Wind direction variability: <span id="spread-value">±20°</span></label>
+            <input id="spread" type="range" min="0" max="60" step="5" value="20">
+          </div>
+
+          <div class="control">
+            <label for="stability">Atmospheric stability (Pasquill–Gifford)</label>
+            <select id="stability">
+              <option value="A">A – very unstable</option><option value="B">B – unstable</option>
+              <option value="C">C – slightly unstable</option><option value="D" selected>D – neutral</option>
+              <option value="E">E – slightly stable</option><option value="F">F – stable</option>
+            </select>
+          </div>
+
+          <div class="control">
+            <label for="threshold">Detection threshold: <span id="threshold-value">0.5 ppm</span></label>
+            <input id="threshold" type="range" min="0.1" max="5" step="0.1" value="0.5">
           </div>
 
           <div class="control">
@@ -148,7 +162,7 @@
             <input id="rate" type="range" min="0" max="200" step="1" value="35">
           </div>
 
-          <button id="run" class="button primary full">Run demonstration analysis</button>
+          <div class="location-actions"><button id="add-sensor" class="button secondary">Add sensor</button><button id="remove-sensor" class="button secondary">Remove sensor</button></div>
           <p class="small">Drag the orange source marker and blue sensor markers directly on the map.</p>
         </aside>
 
@@ -157,11 +171,11 @@
           <div class="map-legend">
             <span><i class="dot source"></i>Hypothetical source</span>
             <span><i class="dot sensor"></i>Monitoring sensor</span>
-            <span><i class="dot area"></i>Indicative source area</span>
+            <span><i class="dot area"></i>Share of time a source here is detectable</span>
           </div>
         </div>
 
-        <aside id="results" class="panel results">
+        <aside id="results" class="panel results" aria-live="polite">
           <h3>Results</h3>
           <p>Adjust the scenario and run the demonstration analysis.</p>
         </aside>
@@ -209,8 +223,8 @@
           <p>It does not provide certified emissions reporting, regulatory compliance evidence, or a substitute for a monitoring campaign.</p>
         </div>
         <div>
-          <h3>Location stays in your browser</h3>
-          <p>Coordinates and marker positions are used only in your browser for the demonstration. They are not uploaded or stored by this page.</p>
+          <h3>What leaves your browser</h3>
+          <p>Marker positions stay in your browser. Map tiles and optional wind data are requested from third-party services (OpenStreetMap, Esri, Open-Meteo), which receive the area and coordinates involved.</p>
         </div>
         <div>
           <h3>Production analyses differ</h3>
@@ -238,7 +252,7 @@
   </div>
 </footer>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="app.js"></script>
 </body>
 </html>
